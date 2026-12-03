@@ -515,31 +515,6 @@
         return c === "full" ? `<td class="yes">✓${p.testKeys.has(t.key) ? "" : "*"}</td>` : c === "part" ? `<td>◐ partial</td>` : `<td class="no">–</td>`;
       })));
 
-    // Extra parameters: what each package has that the others don't,
-    // grouped under the test they come from so it reads naturally.
-    const diffs = ps.map((p) => {
-      const others = ps.filter((x) => x !== p);
-      const isExtra = (n) => !others.some((o) => o.paramSet.has(n));
-      const groups = [];
-      const seen = new Set();
-      for (const t of p.tests) {
-        const extra = t.params.filter((pr) => { const n = norm(pr); if (seen.has(n) || !isExtra(n)) return false; seen.add(n); return true; });
-        if (extra.length) groups.push({ test: t.name, whole: extra.length === t.params.length, params: extra });
-      }
-      return { p, groups, count: groups.reduce((a, g) => a + g.params.length, 0) };
-    });
-    const nameList = (arr) => arr.length <= 1 ? arr.join("") : arr.slice(0, -1).join(", ") + " and " + arr[arr.length - 1];
-    const diffCol = (d) => {
-      const others = ps.filter((x) => x !== d.p);
-      const otherNames = nameList(others.map((o) => `<b>${esc(o.name)}</b>`));
-      const priceDiff = others.length === 1 && d.p.price != null && others[0].price != null ? d.p.price - others[0].price : null;
-      const head = d.count
-        ? `<h4>${esc(d.p.name)} has ${plural(d.count, "extra parameter")}</h4><p>Not in ${otherNames}.${priceDiff != null ? (priceDiff > 0 ? ` Costs ${rupee(priceDiff)} more.` : priceDiff < 0 ? ` Costs ${rupee(-priceDiff)} less.` : " Same price.") : ""}</p>`
-        : `<h4>${esc(d.p.name)} has nothing extra</h4><p>Everything in it is also in ${otherNames}.</p>`;
-      const body = d.groups.map((g) => `<div class="dg"><div class="dg-t">${esc(g.test)}${g.whole ? ` <span class="dg-w">whole test</span>` : ""}</div><ul class="params">${g.params.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("");
-      return `<div class="diff-col ${d.count ? "" : "none"}">${head}${body}</div>`;
-    };
-
     $("cbody").innerHTML = `<div class="cmp-wrap"><div class="cmp-scroll"><table class="cmp">
       <thead><tr><th></th>${ps.map((p) => `<th scope="col">${esc(p.name)}<button class="x" data-cmp="${esc(p.id)}" aria-label="Remove">×</button></th>`).join("")}</tr></thead>
       <tbody>
@@ -555,9 +530,7 @@
         <tr class="group"><th colspan="${ps.length + 1}">Tests included</th></tr>
         ${testRows.join("")}
       </tbody></table></div></div>
-      <h2 class="sec">What's different</h2>
-      <p class="hint" style="margin-top:-2px">Tests and parameters you only get in one of the packages. Everything else is in all of them.</p>
-      <div class="diff">${diffs.map(diffCol).join("")}</div>
+
       <p class="hint">Green marks the best value in each row. ✓* means every parameter of that test is included through other tests.</p>`;
   }
 
