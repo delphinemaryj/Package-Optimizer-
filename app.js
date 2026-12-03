@@ -655,8 +655,7 @@
     const t = e.target;
     const on = (sel) => t.closest(sel);
     let el;
-    if ((el = on("[data-theme-btn]"))) setTheme(el.dataset.themeBtn);
-    else if ((el = on("[data-rm]"))) { S.selected.splice(+el.dataset.rm, 1); renderFinder(); }
+    if ((el = on("[data-rm]"))) { S.selected.splice(+el.dataset.rm, 1); renderFinder(); }
     else if (on("[data-clear]")) { S.selected = []; renderFinder(); }
     else if (on("[data-unonly]")) { S.onlyPkg = null; renderFinder(); }
     else if ((el = on("[data-quick]"))) {
@@ -677,13 +676,6 @@
       document.getElementById("pkg-" + id)?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   });
-
-  function setTheme(t) {
-    document.documentElement.dataset.theme = t;
-    store.set("po-theme", t);
-    document.querySelectorAll("[data-theme-btn]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.themeBtn === t));
-  }
-  setTheme(store.get("po-theme", "ocean"));
 
   // ---------- start ----------
   readHash();

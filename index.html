@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <script>try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem("po-theme"))||"ocean"}catch(e){document.documentElement.dataset.theme="ocean"}</script>
+  <script>document.documentElement.dataset.theme="ocean"</script>
 </head>
 <body>
   <header class="hero">
@@ -25,12 +25,6 @@
             <option value="blr">Bangalore</option><option value="mum">Mumbai</option><option value="hyd">Hyderabad</option><option value="pnq">Pune</option><option value="del" selected>NCR</option>
           </select>
         </label>
-        <div class="theme-pick" role="group" aria-label="Colour palette">Theme
-          <button data-theme-btn="citrus" title="Citrus Fresh" aria-label="Citrus Fresh palette"></button>
-          <button data-theme-btn="sunset" title="Sunset Pop" aria-label="Sunset Pop palette"></button>
-          <button data-theme-btn="ocean" title="Ocean Calm" aria-label="Ocean Calm palette"></button>
-          <button data-theme-btn="berry" title="Berry Bloom" aria-label="Berry Bloom palette"></button>
-        </div>
       </div>
     </div>
     <nav class="wrap tabs" role="tablist" aria-label="Views">
