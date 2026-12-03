@@ -4,66 +4,119 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Package Optimizer</title>
-  <meta name="description" content="Search a lab test and see every health package that includes it, with parameters and prices.">
+  <meta name="description" content="Look up any lab test, find every package that includes it, browse and compare packages, and get the cheapest way to cover your tests.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="top">
-    <div class="wrap">
-      <div class="brand"><span class="dot"></span>Package Optimizer</div>
-      <label class="city-pick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span class="sr">City</span><select id="city" aria-label="City"><option value="blr">Bangalore</option><option value="mum">Mumbai</option><option value="hyd">Hyderabad</option><option value="pnq">Pune</option><option value="del">NCR</option></select></label>
-    </div>
-  </header>
-
-  <section class="hero">
-    <div class="wrap">
-      <h1>Find the right package for your tests</h1>
-      <p class="sub">Search a test or parameter. Add more than one to find the package that covers them all. Tick Compare on any packages to see them side by side.</p>
-      <div class="search" id="searchBox">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="q" type="search" autocomplete="off" placeholder="Search tests, e.g. HbA1c, TSH, Vitamin D" aria-label="Search tests" aria-autocomplete="list" aria-controls="suggest">
-        <ul id="suggest" class="suggest" role="listbox" hidden></ul>
+  <header class="hero">
+    <div class="wrap hero-in">
+      <div class="hero-text">
+        <div class="mark"><span class="dot"></span>Package Optimizer</div>
+        <h1>Find the right package for every test</h1>
+        <p class="lede">Look up any test, see every package that includes it, and get the cheapest way to cover all your tests.</p>
+        <p class="meta" id="updated">Loading data…</p>
       </div>
-      <div id="chips" class="chips"></div>
-    </div>
-  </section>
-
-  <main class="wrap">
-    <div id="summary" class="summary" hidden></div>
-    <section id="picks" class="picks" hidden></section>
-    <div class="tabs" id="tabs" role="tablist"></div>
-    <div class="toolbar" id="toolbar" hidden>
-      <div id="count" class="count"></div>
-      <label class="sort">Sort
-        <select id="sort">
-          <option value="match">Best match</option>
-          <option value="price">Lowest price</option>
-          <option value="tat">Fastest report</option>
-          <option value="params">Most parameters</option>
-          <option value="value">Best value (₹ per parameter)</option>
-          <option value="discount">Biggest discount</option>
+      <label class="city-pick">City
+        <select id="city" aria-label="City">
+          <option value="blr">Bangalore</option><option value="mum">Mumbai</option><option value="hyd">Hyderabad</option><option value="pnq">Pune</option><option value="del" selected>NCR</option>
         </select>
       </label>
     </div>
-    <div id="results" class="results"></div>
-    <div id="status" class="status">Loading packages…</div>
+    <nav class="wrap tabs" role="tablist" aria-label="Views">
+      <a role="tab" href="#finder" data-tab="finder">Package finder</a>
+      <a role="tab" href="#lookup" data-tab="lookup">Test lookup</a>
+      <a role="tab" href="#browse" data-tab="browse">Browse packages</a>
+      <a role="tab" href="#compare" data-tab="compare">Compare packages <span class="tab-n" id="cmpN" hidden></span></a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <!-- PACKAGE FINDER -->
+    <section id="view-finder" class="view" hidden>
+      <div class="split">
+        <div>
+          <div class="search" data-search="finder">
+            <input id="q" type="search" autocomplete="off" placeholder="Search a test, parameter or package, e.g. HbA1c, TSH, GTT" aria-label="Search tests">
+            <ul class="suggest" id="sugg" role="listbox" hidden></ul>
+          </div>
+          <div id="chips" class="chips"></div>
+          <div class="quick-wrap" id="quickWrap"><div class="quick-h">Common tests</div><div class="quick" id="quick"></div></div>
+        </div>
+        <aside class="panel" id="plan"></aside>
+      </div>
+      <div id="singles"></div>
+      <div class="list-head">
+        <h2 id="listTitle">Packages</h2>
+        <div class="controls">
+          <label>Sort <select id="sort">
+            <option value="total">Lowest total for my tests</option>
+            <option value="price">Lowest price</option>
+            <option value="tat">Fastest report</option>
+            <option value="params">Most parameters</option>
+            <option value="value">Lowest ₹ per parameter</option>
+          </select></label>
+          <label>Gender <select id="gender"><option value="any">Any</option><option value="male">Men</option><option value="female">Women</option></select></label>
+          <label class="check"><input type="checkbox" id="partial"> Show partial matches</label>
+        </div>
+      </div>
+      <div id="list" class="list"></div>
+    </section>
+
+    <!-- TEST LOOKUP -->
+    <section id="view-lookup" class="view" hidden>
+      <div class="split">
+        <div>
+          <div class="search">
+            <input id="tq" type="search" autocomplete="off" placeholder="Type a test, short name or parameter, e.g. TFT, CBC, Ferritin" aria-label="Look up a test">
+          </div>
+          <div class="quick-wrap"><div class="quick-h">Common tests</div><div class="quick" id="tquick"></div></div>
+          <div class="list-head small"><h2 id="tcount"></h2></div>
+          <div id="tres" class="rows"></div>
+        </div>
+        <aside class="panel sticky" id="tdetail"></aside>
+      </div>
+    </section>
+
+    <!-- BROWSE -->
+    <section id="view-browse" class="view" hidden>
+      <div class="search"><input id="bq" type="search" autocomplete="off" placeholder="Search packages, e.g. Men, Women, Full body, Diabetes" aria-label="Search packages"></div>
+      <div class="groups" id="groups" role="group" aria-label="Package groups"></div>
+      <div class="list-head">
+        <h2 id="btitle"></h2>
+        <div class="controls">
+          <label>Sort <select id="bsort">
+            <option value="price">Price: low to high</option>
+            <option value="price-desc">Price: high to low</option>
+            <option value="tat">Fastest report</option>
+            <option value="params">Most parameters</option>
+            <option value="value">Lowest ₹ per parameter</option>
+          </select></label>
+        </div>
+      </div>
+      <div id="blist" class="list"></div>
+    </section>
+
+    <!-- COMPARE -->
+    <section id="view-compare" class="view" hidden>
+      <div class="search" data-search="compare">
+        <input id="cq" type="search" autocomplete="off" placeholder="Add a package to compare, e.g. Full body, Men, Diabetes" aria-label="Add a package to compare">
+        <ul class="suggest" id="csugg" role="listbox" hidden></ul>
+      </div>
+      <p class="hint">Pick 2 or 3 packages. You can also tap “+ Compare” on any package card.</p>
+      <div id="cpicked" class="chips"></div>
+      <div id="cbody"></div>
+    </section>
+
+    <p class="status" id="status"></p>
   </main>
 
-  <footer class="foot wrap">
-    <span id="updated"></span>
-    <span>Prices and package contents come from the Orange Health search API and can change. Check the app before booking.</span>
+  <footer class="wrap foot">
+    Data: Orange Health search API, live when reachable, otherwise the daily snapshot. Prices are consumer prices in ₹ for the chosen city. TAT is lab time plus sample pickup time. “Partial” means a package has some, not all, of a test's parameters. Check the app before booking.
   </footer>
 
-  <div id="cmpBar" class="cmp-bar" hidden></div>
-  <div id="cmpModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="cmpTitle">
-    <div class="modal-box">
-      <div class="modal-head"><h2 id="cmpTitle">Compare packages</h2><button class="close" data-cmpclose aria-label="Close">×</button></div>
-      <div id="cmpBody"></div>
-    </div>
-  </div>
-
+  <div class="tray" id="tray" hidden></div>
   <script src="app.js"></script>
 </body>
 </html>

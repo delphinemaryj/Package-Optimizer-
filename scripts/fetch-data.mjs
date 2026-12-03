@@ -38,6 +38,7 @@ function slimTest(t) {
     tat: t.labTatString || t.appTatInformation?.tat_string || null,
     labTat: num(t.labTat),
     params: (t.parameters || []).map((p) => (typeof p === "string" ? p : p?.name)).filter(Boolean),
+    samples: Array.isArray(t.collectableSample) ? t.collectableSample : [],
   };
 }
 
@@ -81,9 +82,11 @@ const isLive = (x) => !(x.status === 0 || x.status === "0" || /inactive/i.test(S
 async function fetchCity(city) {
   const byId = new Map();
   const testsById = new Map();
+  let logisticTat = null;
   for (const q of QUERIES) {
     const json = await fetchQuery(city, q);
     if (!json) continue;
+    if (logisticTat == null && json.logisticTat != null) logisticTat = Number(json.logisticTat);
     const found = [];
     collectPackages(json, found);
     for (const p of found) {
@@ -100,6 +103,7 @@ async function fetchCity(city) {
   return {
     packages: [...byId.values()].map(slimPackage).filter((p) => p.name && p.tests.length && !p.camp && isLive(p)),
     tests: [...testsById.values()].map(slimTest),
+    logisticTat,
   };
 }
 
@@ -110,13 +114,13 @@ const wanted = ONLY ? CITIES.filter((c) => c.codes.some((k) => ONLY.includes(k))
 for (const { name, codes } of wanted) {
   let found = null;
   for (const code of codes) {
-    const { packages, tests } = await fetchCity(code);
+    const { packages, tests, logisticTat } = await fetchCity(code);
     console.log(`city ${name} code ${code}: ${packages.length} packages, ${tests.length} tests`);
-    if (packages.length) { found = { code, packages, tests }; break; }
+    if (packages.length) { found = { code, packages, tests, logisticTat }; break; }
   }
   if (!found) { cities.push({ code: codes[0], name, count: 0 }); continue; }
   cities.push({ code: found.code, name, count: found.packages.length });
-  await writeFile(`data/packages-${found.code}.json`, JSON.stringify({ city: found.code, cityName: name, updatedAt, packages: found.packages, tests: found.tests }));
+  await writeFile(`data/packages-${found.code}.json`, JSON.stringify({ city: found.code, cityName: name, updatedAt, logisticTat: found.logisticTat, packages: found.packages, tests: found.tests }));
 }
 
 if (!cities.some((c) => c.count)) {
