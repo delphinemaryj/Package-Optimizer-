@@ -401,3 +401,10 @@ body { background: radial-gradient(1200px 500px at 10% -10%, var(--t2) 0, transp
 .tab-ico { font-size: 17px; line-height: 1; }
 .tabs a::before { display: none; }
 @media (max-width: 600px) { .hero-side { align-items: flex-start; } .theme-pick { justify-content: flex-start; } }
+.dg { padding: 8px 0; border-top: 1px dashed var(--line); }
+.dg:first-of-type { border-top: 0; }
+.dg-t { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+.dg-w { font-size: 11px; font-weight: 700; background: var(--t3, #e8ebff); color: var(--c3, #3a57e8); padding: 1px 7px; border-radius: 999px; margin-left: 4px; }
+.diff-col h4 { font-size: 16px; }
+.diff-col.none { opacity: .85; }
+.diff { align-items: start; }
