@@ -359,7 +359,7 @@
     $("chips").innerHTML = (S.onlyPkg ? `<span class="chip pkg">Only: ${esc(pkgById(S.onlyPkg)?.name || "")}<button class="x" data-unonly aria-label="Show all packages">×</button></span>` : "") +
       S.selected.map((s, i) => `<span class="chip ${s.type === "param" ? "param" : ""}">${esc(s.name)}<button class="x" data-rm="${i}" aria-label="Remove ${esc(s.name)}">×</button></span>`).join("") +
       (S.selected.length > 1 ? `<button class="linkbtn" data-clear>Clear all</button>` : "");
-    $("quickWrap").hidden = S.selected.length > 0;
+    if ($("quickWrap")) $("quickWrap").hidden = S.selected.length > 0;
 
     let pool = S.packages.filter(genderOk);
     if (S.onlyPkg) pool = pool.filter((p) => String(p.id) === String(S.onlyPkg));
@@ -682,7 +682,7 @@
     else if (S.view === "compare") renderCompare();
     else renderCart();
     renderTray();
-    renderQuick();
+    // Common-tests shortcuts removed at Delphine's request.
   }
   function renderQuick() {
     const btns = COMMON.map((c) => { const t = searchTests(c, 1)[0]; return t ? `<button data-quick="${esc(t.key)}">${esc(c)}</button>` : ""; }).join("");
