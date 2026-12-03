@@ -5,23 +5,90 @@
   const els = {
     q: $("q"), suggest: $("suggest"), chips: $("chips"), results: $("results"),
     status: $("status"), toolbar: $("toolbar"), count: $("count"), sort: $("sort"),
-    summary: $("summary"), updated: $("updated"),
+    summary: $("summary"), picks: $("picks"), updated: $("updated"), city: $("city"),
+    cmpBar: $("cmpBar"), cmpModal: $("cmpModal"), cmpBody: $("cmpBody"),
   };
+
+  const API = "https://cerebro.orangehealth.in/api/v3/search/aggregated";
+  const FALLBACK_CITIES = [{ code: "del", name: "Delhi NCR" }];
+  const MAX_COMPARE = 4;
 
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const rupee = (n) => (n == null || isNaN(n) ? "" : "₹" + Math.round(n).toLocaleString("en-IN"));
+  const rupee = (n) => (n == null || isNaN(n) || !isFinite(n) ? "–" : "₹" + Math.round(n).toLocaleString("en-IN"));
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
 
+  let cities = FALLBACK_CITIES;
+  let city = "del";
   let packages = [];
-  const tests = new Map();   // key -> { key, name, alias[], params[], price, pkgCount }
-  const params = new Map();  // normParam -> { name, testKeys:Set }
-  let selected = [];         // [{ type:"test"|"param", key, name }]
+  let tests = new Map();   // key -> { key, name, alias[], params[], price, tat, pkgCount }
+  let params = new Map();  // normParam -> { name, testKeys:Set }
+  let selected = [];       // [{ type:"test"|"param", key, name }]
+  let compare = [];        // package ids (strings)
   let activeIdx = -1;
   let currentSuggestions = [];
+  let pendingHash = location.hash.slice(1);
+  let loadToken = 0;
+
+  // ---------- TAT ----------
+  function tatHours(s) {
+    if (!s) return null;
+    const t = String(s).toLowerCase();
+    if (/same\s*day/.test(t)) return 12;
+    if (/next\s*day/.test(t)) return 24;
+    const m = t.match(/(\d+(?:\.\d+)?)\s*(min|minute|hr|hour|h\b|day|d\b|week)/);
+    if (!m) return null;
+    const n = Number(m[1]), u = m[2];
+    return u.startsWith("min") ? n / 60 : u.startsWith("d") ? n * 24 : u.startsWith("w") ? n * 168 : n;
+  }
+  const tatOf = (p) => (p.tatHours ?? tatHours(p.tat));
+  const tatLabel = (p) => p.tat || "Not listed";
+
+  // ---------- data shaping (live API response -> compact form) ----------
+  const num = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
+  function collect(node, out) {
+    if (Array.isArray(node)) { node.forEach((n) => collect(n, out)); return; }
+    if (node && typeof node === "object") {
+      if (Array.isArray(node.testsMetadata) && (node.packageName || node.name)) out.push(node);
+      for (const v of Object.values(node)) if (v && typeof v === "object") collect(v, out);
+    }
+  }
+  function slimLive(json) {
+    const raw = [];
+    collect(json, raw);
+    const seen = new Set();
+    return raw.filter((p) => {
+      const k = String(p.id ?? p.orangePackageId ?? p.packageName);
+      if (seen.has(k) || p.isCampSpecific || p.status === 0 || /inactive/i.test(String(p.status ?? ""))) return false;
+      seen.add(k); return true;
+    }).map((p) => {
+      const t = p.testsMetadata.map((x) => ({
+        id: x.id ?? x.orangeTestId ?? x.testName, name: x.testName || x.name || "",
+        alias: Array.isArray(x.testAlias) ? x.testAlias.filter(Boolean) : [],
+        price: num(x.consumerPrice), mrp: num(x.strikeOffPrice), fasting: !!Number(x.isFastingRequired || 0),
+        tat: x.labTatString || x.appTatInformation?.tat_string || null,
+        params: (x.parameters || []).map((y) => (typeof y === "string" ? y : y?.name)).filter(Boolean),
+      }));
+      const tat = p.labTatString || p.appTatInformation?.tat_string || null;
+      return {
+        id: p.id ?? p.orangePackageId, name: p.packageName || p.name, price: num(p.consumerPrice), mrp: num(p.totalTestsPrice),
+        params: num(p.numberOfParameters) ?? t.reduce((s, x) => s + x.params.length, 0),
+        fasting: !!Number(p.isFastingRequired || 0), gender: p.genderDescription || null,
+        tat, tatHours: tatHours(tat),
+        samples: Array.isArray(p.collectableSample) ? p.collectableSample : [], tests: t,
+      };
+    });
+  }
 
   const testKey = (t) => (t.id != null && t.id !== "" ? "id:" + t.id : "n:" + norm(t.name));
 
   function buildIndex() {
+    tests = new Map();
+    params = new Map();
     for (const p of packages) {
       p.testKeys = new Set();
       p.paramSet = new Set();
@@ -31,7 +98,7 @@
         p.testKeys.add(key);
         let entry = tests.get(key);
         if (!entry) {
-          entry = { key, name: t.name, alias: t.alias || [], params: t.params || [], price: t.price, pkgCount: 0 };
+          entry = { key, name: t.name, alias: t.alias || [], params: t.params || [], price: t.price, tat: t.tat, pkgCount: 0 };
           tests.set(key, entry);
         }
         entry.pkgCount++;
@@ -58,10 +125,10 @@
     if (!t || !t.params.length) return false;
     return t.params.every((pr) => p.paramSet.has(norm(pr)));
   }
+  const coversAll = (p) => selected.every((s) => covers(p, s));
 
   function individualCost(sel) {
     if (sel.type === "test") return tests.get(sel.key)?.price ?? null;
-    // Cheapest single test that contains this parameter.
     let best = null;
     for (const k of params.get(sel.key)?.testKeys || []) {
       const pr = tests.get(k)?.price;
@@ -69,6 +136,8 @@
     }
     return best;
   }
+  const discount = (p) => (p.mrp && p.price && p.mrp > p.price ? Math.round((1 - p.price / p.mrp) * 100) : 0);
+  const perParam = (p) => (p.price && p.params ? p.price / p.params : Infinity);
 
   // ---------- search suggestions ----------
   function score(text, q, words) {
@@ -89,13 +158,12 @@
     const out = [];
     for (const t of tests.values()) {
       const s = Math.max(score(t.name, q, words), ...t.alias.map((a) => score(a, q, words) - 5));
-      if (s > 0 && !chosen.has("test" + t.key)) out.push({ type: "test", key: t.key, name: t.name, s: s + Math.min(t.pkgCount, 10) / 10, meta: `${t.pkgCount} package${t.pkgCount === 1 ? "" : "s"}` });
+      if (s > 0 && !chosen.has("test" + t.key)) out.push({ type: "test", key: t.key, name: t.name, s: s + Math.min(t.pkgCount, 10) / 10, meta: `in ${plural(t.pkgCount, "package")}` });
     }
     for (const [k, pe] of params) {
       const s = score(pe.name, q, words);
-      // Skip parameters whose name is the same as a test already listed.
       if (s > 0 && !chosen.has("param" + k) && !out.some((o) => norm(o.name) === k)) {
-        out.push({ type: "param", key: k, name: pe.name, s: s - 10, meta: `in ${pe.testKeys.size} test${pe.testKeys.size === 1 ? "" : "s"}` });
+        out.push({ type: "param", key: k, name: pe.name, s: s - 10, meta: `in ${plural(pe.testKeys.size, "test")}` });
       }
     }
     return out.sort((a, b) => b.s - a.s || a.name.localeCompare(b.name)).slice(0, 12);
@@ -103,8 +171,7 @@
 
   function highlight(name, raw) {
     const q = raw.trim();
-    if (!q) return esc(name);
-    const i = name.toLowerCase().indexOf(q.toLowerCase());
+    const i = q ? name.toLowerCase().indexOf(q.toLowerCase()) : -1;
     if (i < 0) return esc(name);
     return esc(name.slice(0, i)) + "<mark>" + esc(name.slice(i, i + q.length)) + "</mark>" + esc(name.slice(i + q.length));
   }
@@ -133,8 +200,49 @@
     selected.push({ type: s.type, key: s.key, name: s.name });
     els.q.value = "";
     els.suggest.hidden = true;
-    update();
+    render();
     els.q.focus();
+  }
+
+  // ---------- package suggestions ----------
+  function suggestionPicks(pool) {
+    const picks = [];
+    const add = (label, why, p) => {
+      if (!p) return;
+      const have = picks.find((x) => x.p.id === p.id);
+      if (have) { have.label += " · " + label; have.why += " " + why; } else picks.push({ label, why, p });
+    };
+    const byPrice = [...pool].sort((a, b) => (a.price ?? 1e12) - (b.price ?? 1e12));
+    const byValue = [...pool].sort((a, b) => perParam(a) - perParam(b));
+    const byTat = pool.filter((p) => tatOf(p) != null).sort((a, b) => tatOf(a) - tatOf(b) || (a.price ?? 1e12) - (b.price ?? 1e12));
+    const byParams = [...pool].sort((a, b) => (b.params || 0) - (a.params || 0) || (a.price ?? 1e12) - (b.price ?? 1e12));
+
+    const cheapest = byPrice[0];
+    add("Lowest price", selected.length ? "Cheapest package that covers everything you picked." : "The most affordable package.", cheapest);
+    if (byValue[0] && perParam(byValue[0]) !== Infinity) add("Best value", `Only ${rupee(perParam(byValue[0]))} per parameter.`, byValue[0]);
+    if (byTat[0]) add("Fastest report", `Reports in ${byTat[0].tat}.`, byTat[0]);
+    // Upgrade: the package with the most parameters for at most 50% more than the cheapest.
+    if (cheapest?.price) {
+      const up = byParams.find((p) => p.id !== cheapest.id && p.price <= cheapest.price * 1.5 && (p.params || 0) > (cheapest.params || 0));
+      if (up) add("Worth the upgrade", `${up.params - cheapest.params} more parameters for ${rupee(up.price - cheapest.price)} more than the cheapest.`, up);
+    }
+    if (byParams[0]) add("Most comprehensive", `${byParams[0].params} parameters across ${plural(byParams[0].tests.length, "test")}.`, byParams[0]);
+    return picks.slice(0, 4);
+  }
+
+  function renderPicks(list) {
+    const pool = selected.length ? list.filter((x) => x.covered === selected.length).map((x) => x.p) : packages;
+    const picks = pool.length ? suggestionPicks(pool) : [];
+    if (!picks.length) { els.picks.hidden = true; return; }
+    els.picks.innerHTML = `<h2>${selected.length ? "Suggested packages for your tests" : "Suggested packages"}</h2>
+      <div class="pick-grid">${picks.map(({ label, why, p }) => `
+        <button class="pick" data-jump="${esc(p.id)}">
+          <span class="pick-label">${esc(label)}</span>
+          <span class="pick-name">${esc(p.name)}</span>
+          <span class="pick-price">${rupee(p.price)} <span class="pick-tat">· report in ${esc(tatLabel(p))}</span></span>
+          <span class="pick-why">${esc(why)}</span>
+        </button>`).join("")}</div>`;
+    els.picks.hidden = false;
   }
 
   // ---------- rendering ----------
@@ -142,10 +250,6 @@
     els.chips.innerHTML = selected.map((s, i) =>
       `<span class="chip ${s.type === "param" ? "param" : ""}">${esc(s.name)}<button class="x" data-rm="${i}" aria-label="Remove ${esc(s.name)}">×</button></span>`
     ).join("") + (selected.length > 1 ? `<button class="clear" data-clear>Clear all</button>` : "");
-  }
-
-  function discount(p) {
-    return p.mrp && p.price && p.mrp > p.price ? Math.round((1 - p.price / p.mrp) * 100) : 0;
   }
 
   function cardHtml(p, ctx) {
@@ -161,32 +265,36 @@
     }
     const badges = [];
     if (ctx.bestId === p.id) badges.push(`<span class="badge best">Best price for your tests</span>`);
+    if (ctx.fastestId === p.id) badges.push(`<span class="badge fast">Fastest report</span>`);
     if (selected.length > 1) badges.push(full ? `<span class="badge cover">Covers all ${selected.length}</span>` : `<span class="badge partial">Covers ${covered} of ${selected.length}</span>`);
     if (p.gender && !/both|all/i.test(p.gender)) badges.push(`<span class="badge">${esc(p.gender)}</span>`);
 
     const facts = [
-      `${p.tests.length} test${p.tests.length === 1 ? "" : "s"}`,
-      p.params ? `${p.params} parameter${p.params === 1 ? "" : "s"}` : "",
+      plural(p.tests.length, "test"),
+      p.params ? plural(p.params, "parameter") : "",
       p.fasting ? "Fasting required" : "No fasting",
-      p.tat ? `Reports in ${esc(p.tat)}` : "",
       p.samples?.length ? esc(p.samples.join(", ")) : "",
     ].filter(Boolean).map((f) => `<span>${f}</span>`).join("");
 
     const testsHtml = p.tests.map((t) => {
       const isHit = hitTestKeys.has(t.key);
-      return `<div class="test ${isHit ? "hit" : ""}"><div class="test-head"><span class="tn">${esc(t.name)}</span><span class="tp">${t.params.length} param${t.params.length === 1 ? "" : "s"}${t.price ? " · " + rupee(t.price) + " alone" : ""}</span></div>${t.params.length ? `<ul class="params">${t.params.map((pr) => `<li class="${isHit || hitParams.has(norm(pr)) ? "hit" : ""}">${esc(pr)}</li>`).join("")}</ul>` : ""}</div>`;
+      const meta = [plural(t.params.length, "param"), t.tat ? `report in ${esc(t.tat)}` : "", t.price ? rupee(t.price) + " alone" : ""].filter(Boolean).join(" · ");
+      return `<div class="test ${isHit ? "hit" : ""}"><div class="test-head"><span class="tn">${esc(t.name)}</span><span class="tp">${meta}</span></div>${t.params.length ? `<ul class="params">${t.params.map((pr) => `<li class="${isHit || hitParams.has(norm(pr)) ? "hit" : ""}">${esc(pr)}</li>`).join("")}</ul>` : ""}</div>`;
     }).join("");
 
-    return `<article class="card ${ctx.bestId === p.id ? "best" : ""}" data-id="${esc(p.id)}">
+    const inCmp = compare.includes(String(p.id));
+    return `<article class="card ${ctx.bestId === p.id ? "best" : ""}" id="pkg-${esc(p.id)}">
       <div class="card-head">
         <div>
           ${badges.length ? `<div class="badges">${badges.join("")}</div>` : ""}
           <h3>${esc(p.name)}</h3>
+          <div class="tat"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Report in <b>${esc(tatLabel(p))}</b></div>
           <div class="facts">${facts}</div>
         </div>
         <div class="price">
           <div class="now">${rupee(p.price)}</div>
           ${off ? `<div><span class="mrp">${rupee(p.mrp)}</span><span class="off">${off}% off</span></div>` : ""}
+          <label class="cmp-check"><input type="checkbox" data-cmp="${esc(p.id)}" ${inCmp ? "checked" : ""}> Compare</label>
         </div>
       </div>
       ${selected.length ? `<div class="matched">${hits.map((h) => `<span class="mt ${h.ok ? "" : "miss"}">${h.ok ? "✓" : "✕"} ${esc(h.s.name)}</span>`).join("")}</div>` : ""}
@@ -197,31 +305,28 @@
 
   function render() {
     renderChips();
-    let list;
     const ctx = {};
-    if (!selected.length) {
-      list = packages.map((p) => ({ p, covered: 0 }));
-    } else {
-      list = packages
-        .map((p) => ({ p, covered: selected.filter((s) => covers(p, s)).length }))
-        .filter((x) => x.covered > 0);
-    }
+    const list = selected.length
+      ? packages.map((p) => ({ p, covered: selected.filter((s) => covers(p, s)).length })).filter((x) => x.covered > 0)
+      : packages.map((p) => ({ p, covered: 0 }));
 
-    // Summary: cheapest package covering everything vs buying tests individually.
     els.summary.hidden = true;
     if (selected.length) {
-      const fullMatches = list.filter((x) => x.covered === selected.length).sort((a, b) => (a.p.price ?? 1e12) - (b.p.price ?? 1e12));
+      const fullMatches = list.filter((x) => x.covered === selected.length).map((x) => x.p);
       const indiv = selected.map(individualCost);
       const indivTotal = indiv.every((v) => v != null) ? indiv.reduce((a, b) => a + b, 0) : null;
-      const best = fullMatches[0]?.p;
+      const best = [...fullMatches].sort((a, b) => (a.price ?? 1e12) - (b.price ?? 1e12))[0];
+      const fastest = fullMatches.filter((p) => tatOf(p) != null).sort((a, b) => tatOf(a) - tatOf(b))[0];
+      if (fastest && best && tatOf(fastest) < (tatOf(best) ?? Infinity)) ctx.fastestId = fastest.id;
+      const many = selected.length > 1;
       let html = "";
       if (best) {
         ctx.bestId = best.id;
         const extra = best.tests.length - selected.length;
         if (indivTotal != null && indivTotal < best.price) {
-          html = `<h2>Booking the test${selected.length > 1 ? "s" : ""} on ${selected.length > 1 ? "their" : "its"} own is cheaper: ${rupee(indivTotal)}</h2><p>The cheapest package with ${selected.length > 1 ? "all of them" : "it"} is <b>${esc(best.name)}</b> at <b>${rupee(best.price)}</b>, which adds ${extra > 0 ? `${extra} more tests` : "more parameters"} for ${rupee(best.price - indivTotal)} extra.</p>`;
+          html = `<h2>Booking ${many ? "these tests" : "this test"} on ${many ? "their" : "its"} own is cheaper: ${rupee(indivTotal)}</h2><p>The cheapest package with ${many ? "all of them" : "it"} is <b>${esc(best.name)}</b> at <b>${rupee(best.price)}</b> (report in ${esc(tatLabel(best))}), which adds ${extra > 0 ? plural(extra, "more test") : "more parameters"} for ${rupee(best.price - indivTotal)} extra.</p>`;
         } else {
-          html = `<h2>Best option: ${esc(best.name)} at ${rupee(best.price)}</h2><p>${indivTotal != null ? `Booking ${selected.length > 1 ? "these tests" : "this test"} on ${selected.length > 1 ? "their" : "its"} own costs <b>${rupee(indivTotal)}</b>. ` : ""}This package covers ${selected.length > 1 ? "all of them" : "it"}${extra > 0 ? ` plus ${extra} more test${extra === 1 ? "" : "s"}` : ""} and ${best.params || "many"} parameters in total.</p>`;
+          html = `<h2>Best option: ${esc(best.name)} at ${rupee(best.price)}</h2><p>${indivTotal != null ? `Booking ${many ? "these tests" : "this test"} on ${many ? "their" : "its"} own costs <b>${rupee(indivTotal)}</b>. ` : ""}This package covers ${many ? "all of them" : "it"}${extra > 0 ? ` plus ${plural(extra, "more test")}` : ""}, with ${best.params || "many"} parameters and the report in ${esc(tatLabel(best))}.</p>`;
         }
       } else if (list.length) {
         html = `<h2>No single package covers all ${selected.length} selections</h2><p>The packages below cover some of them.${indivTotal != null ? ` Booking all on their own costs <b>${rupee(indivTotal)}</b>.` : ""}</p>`;
@@ -229,40 +334,173 @@
       if (html) { els.summary.innerHTML = html; els.summary.hidden = false; }
     }
 
+    renderPicks(list);
+
     const sort = els.sort.value;
     const price = (x) => x.p.price ?? 1e12;
+    const tat = (x) => tatOf(x.p) ?? 1e9;
     list.sort((a, b) => {
       if (sort === "price") return price(a) - price(b);
+      if (sort === "tat") return tat(a) - tat(b) || price(a) - price(b);
       if (sort === "params") return (b.p.params || 0) - (a.p.params || 0) || price(a) - price(b);
-      if (sort === "value") return discount(b.p) - discount(a.p) || price(a) - price(b);
+      if (sort === "value") return perParam(a.p) - perParam(b.p);
+      if (sort === "discount") return discount(b.p) - discount(a.p) || price(a) - price(b);
       return b.covered - a.covered || price(a) - price(b);
     });
 
     els.toolbar.hidden = false;
     els.count.textContent = selected.length
-      ? `${list.length} package${list.length === 1 ? "" : "s"} include${list.length === 1 ? "s" : ""} ${selected.length > 1 ? "your selections" : esc(selected[0].name)}`
+      ? `${plural(list.length, "package")} include${list.length === 1 ? "s" : ""} ${selected.length > 1 ? "your selections" : selected[0].name}`
       : `All ${list.length} packages`;
     els.results.innerHTML = list.map((x) => cardHtml(x.p, ctx)).join("");
-    els.status.textContent = list.length ? "" : "No package includes this. Try another test.";
+    els.status.textContent = list.length ? "" : (packages.length ? "No package includes this. Try another test." : "No packages found for this city.");
+    renderCompareBar();
     saveHash();
   }
 
-  const update = render;
+  // ---------- comparison ----------
+  const pkgById = (id) => packages.find((p) => String(p.id) === String(id));
 
-  // ---------- URL state (shareable searches) ----------
-  function saveHash() {
-    const h = selected.map((s) => (s.type === "param" ? "p:" : "t:") + encodeURIComponent(s.key)).join(",");
-    history.replaceState(null, "", h ? "#" + h : location.pathname + location.search);
+  function renderCompareBar() {
+    compare = compare.filter((id) => pkgById(id));
+    if (!compare.length) { els.cmpBar.hidden = true; document.body.classList.remove("has-cmp"); return; }
+    els.cmpBar.innerHTML = `<div class="wrap cmp-inner">
+      <div class="cmp-items">${compare.map((id) => `<span class="cmp-item">${esc(pkgById(id).name)}<button class="x" data-uncmp="${esc(id)}" aria-label="Remove">×</button></span>`).join("")}</div>
+      <div class="cmp-actions"><button class="clear" data-cmpclear>Clear</button><button class="btn" data-cmpopen ${compare.length < 2 ? "disabled" : ""}>${compare.length < 2 ? "Pick one more to compare" : `Compare ${compare.length} packages`}</button></div>
+    </div>`;
+    els.cmpBar.hidden = false;
+    document.body.classList.add("has-cmp");
   }
-  function loadHash() {
-    const h = location.hash.slice(1);
-    if (!h) return;
-    for (const part of h.split(",")) {
-      const type = part.startsWith("p:") ? "param" : "test";
-      const key = decodeURIComponent(part.slice(2));
-      if (type === "test" && tests.has(key)) selected.push({ type, key, name: tests.get(key).name });
-      if (type === "param" && params.has(key)) selected.push({ type, key, name: params.get(key).name });
+
+  function openCompare() {
+    const ps = compare.map(pkgById).filter(Boolean);
+    if (ps.length < 2) return;
+    const minPrice = Math.min(...ps.map((p) => p.price ?? Infinity));
+    const maxParams = Math.max(...ps.map((p) => p.params || 0));
+    const tats = ps.map(tatOf).filter((v) => v != null);
+    const minTat = tats.length ? Math.min(...tats) : null;
+    const minPer = Math.min(...ps.map(perParam));
+    const row = (label, cells) => `<tr><th scope="row">${label}</th>${cells.join("")}</tr>`;
+    const cell = (v, win) => `<td class="${win ? "win" : ""}">${v}</td>`;
+
+    // Union of tests across the compared packages, most shared first.
+    const allTests = new Map();
+    for (const p of ps) for (const t of p.tests) if (!allTests.has(t.key)) allTests.set(t.key, t);
+    const testRows = [...allTests.values()]
+      .map((t) => ({ t, n: ps.filter((p) => p.testKeys.has(t.key)).length }))
+      .sort((a, b) => b.n - a.n || a.t.name.localeCompare(b.t.name))
+      .map(({ t }) => row(`${esc(t.name)}<span class="sub-p">${plural(t.params.length, "parameter")}</span>`,
+        ps.map((p) => p.testKeys.has(t.key) ? `<td class="yes">✓</td>` : (covers(p, { type: "test", key: t.key }) ? `<td class="yes" title="All parameters included via another test">✓*</td>` : `<td class="no">–</td>`))));
+
+    els.cmpBody.innerHTML = `<div class="cmp-scroll"><table class="cmp-table">
+      <thead><tr><th></th>${ps.map((p) => `<th scope="col">${esc(p.name)}</th>`).join("")}</tr></thead>
+      <tbody>
+        ${row("Price", ps.map((p) => cell(`<b>${rupee(p.price)}</b>${discount(p) ? `<span class="sub-p">${discount(p)}% off ${rupee(p.mrp)}</span>` : ""}`, p.price === minPrice)))}
+        ${row("Report TAT", ps.map((p) => cell(esc(tatLabel(p)), minTat != null && tatOf(p) === minTat)))}
+        ${row("Parameters", ps.map((p) => cell(p.params || "–", p.params === maxParams)))}
+        ${row("Price per parameter", ps.map((p) => cell(rupee(perParam(p)), perParam(p) === minPer && minPer !== Infinity)))}
+        ${row("Tests", ps.map((p) => cell(p.tests.length)))}
+        ${row("Fasting", ps.map((p) => cell(p.fasting ? "Required" : "Not needed")))}
+        ${row("Sample", ps.map((p) => cell(esc(p.samples?.join(", ") || "–"))))}
+        ${selected.length ? row("Your selections", ps.map((p) => cell(`${selected.filter((s) => covers(p, s)).length} of ${selected.length}`, coversAll(p)))) : ""}
+        <tr class="group"><th colspan="${ps.length + 1}">Tests included</th></tr>
+        ${testRows.join("")}
+      </tbody></table></div>
+      <p class="cmp-note">Green marks the best value in each row. ✓* means every parameter of that test is included through another test.</p>`;
+    els.cmpModal.hidden = false;
+    document.body.classList.add("modal-open");
+  }
+  function closeCompare() { els.cmpModal.hidden = true; document.body.classList.remove("modal-open"); }
+  function syncChecks() {
+    document.querySelectorAll("[data-cmp]").forEach((cb) => { cb.checked = compare.includes(cb.dataset.cmp); });
+  }
+  function toast(msg) {
+    const n = document.createElement("div");
+    n.className = "toast";
+    n.textContent = msg;
+    document.body.appendChild(n);
+    setTimeout(() => n.remove(), 2500);
+  }
+
+  // ---------- URL state ----------
+  function saveHash() {
+    const parts = [];
+    if (city !== "del") parts.push("c:" + city);
+    for (const s of selected) parts.push((s.type === "param" ? "p:" : "t:") + encodeURIComponent(s.key));
+    history.replaceState(null, "", parts.length ? "#" + parts.join(",") : location.pathname + location.search);
+  }
+  function applyHash(h) {
+    for (const part of (h || "").split(",").filter(Boolean)) {
+      const kind = part.slice(0, 2), key = decodeURIComponent(part.slice(2));
+      if (kind === "t:" && tests.has(key)) selected.push({ type: "test", key, name: tests.get(key).name });
+      if (kind === "p:" && params.has(key)) selected.push({ type: "param", key, name: params.get(key).name });
     }
+  }
+  const hashCity = (h) => ((h || "").split(",").find((x) => x.startsWith("c:")) || "").slice(2);
+
+  // ---------- loading ----------
+  const getJson = (url, ms) => {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), ms);
+    return fetch(url, { signal: ctl.signal, cache: "no-cache" })
+      .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .finally(() => clearTimeout(timer));
+  };
+  const fmt = (d) => new Date(d).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+
+  function renderCities() {
+    els.city.innerHTML = cities.map((c) => `<option value="${esc(c.code)}" ${c.code === city ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+  }
+
+  function loadCity(code, keepSelection) {
+    const token = ++loadToken;
+    city = code;
+    store.set("po-city", code);
+    renderCities();
+    const wanted = keepSelection ? selected.map((s) => ({ ...s })) : [];
+    selected = [];
+    compare = [];
+    packages = [];
+    els.results.innerHTML = "";
+    els.summary.hidden = true;
+    els.picks.hidden = true;
+    els.toolbar.hidden = true;
+    renderCompareBar();
+    els.status.textContent = "Loading packages…";
+
+    const start = (list, label) => {
+      if (token !== loadToken) return;
+      packages = list.filter((p) => p.tests?.length);
+      buildIndex();
+      els.updated.textContent = `${label} · ${plural(packages.length, "package")} · ${plural(tests.size, "test")}`;
+      if (pendingHash) { applyHash(pendingHash); pendingHash = ""; }
+      // Keep the same tests when switching city, where they exist there.
+      for (const s of wanted) {
+        if (s.type === "test" && tests.has(s.key)) selected.push(s);
+        else if (s.type === "param" && params.has(s.key)) selected.push(s);
+        else if (s.type === "test") {
+          const match = [...tests.values()].find((t) => norm(t.name) === norm(s.name));
+          if (match) selected.push({ type: "test", key: match.key, name: match.name });
+        }
+      }
+      render();
+    };
+
+    getJson(`${API}?query=a&city_code=${encodeURIComponent(code)}&limit=1000`, 8000)
+      .then((json) => {
+        const list = slimLive(json);
+        if (!list.length) throw new Error("no packages in live response");
+        start(list, `Live from Orange Health API, ${fmt(Date.now())}`);
+      })
+      .catch((liveErr) => {
+        if (token !== loadToken) return;
+        console.warn("Live API unavailable, using saved snapshot:", liveErr.message);
+        return getJson(`data/packages-${code}.json`, 15000)
+          .then((data) => start(data.packages || [], `Saved from Orange Health API ${data.updatedAt ? fmt(data.updatedAt) : ""}`));
+      })
+      .catch((err) => {
+        if (token === loadToken) els.status.textContent = "Could not load package data (" + err.message + ").";
+      });
   }
 
   // ---------- events ----------
@@ -273,18 +511,49 @@
     else if (e.key === "ArrowUp") { e.preventDefault(); moveActive(-1); }
     else if (e.key === "Enter") { e.preventDefault(); if (activeIdx >= 0) pick(activeIdx); }
     else if (e.key === "Escape") els.suggest.hidden = true;
-    else if (e.key === "Backspace" && !els.q.value && selected.length) { selected.pop(); update(); }
+    else if (e.key === "Backspace" && !els.q.value && selected.length) { selected.pop(); render(); }
   });
   els.suggest.addEventListener("mousedown", (e) => {
     const li = e.target.closest("li[data-i]");
     if (li) { e.preventDefault(); pick(+li.dataset.i); }
   });
+  els.city.addEventListener("change", () => loadCity(els.city.value, true));
+  els.sort.addEventListener("change", render);
+
+  document.addEventListener("change", (e) => {
+    const cb = e.target.closest("[data-cmp]");
+    if (!cb) return;
+    const id = cb.dataset.cmp;
+    if (cb.checked) {
+      if (compare.length >= MAX_COMPARE) { cb.checked = false; toast(`You can compare up to ${MAX_COMPARE} packages.`); return; }
+      if (!compare.includes(id)) compare.push(id);
+    } else compare = compare.filter((x) => x !== id);
+    renderCompareBar();
+  });
+
   document.addEventListener("click", (e) => {
-    if (!e.target.closest("#searchBox")) els.suggest.hidden = true;
-    const rm = e.target.closest("[data-rm]");
-    if (rm) { selected.splice(+rm.dataset.rm, 1); update(); return; }
-    if (e.target.closest("[data-clear]")) { selected = []; update(); return; }
-    const tg = e.target.closest("[data-toggle]");
+    const t = e.target;
+    if (!t.closest("#searchBox")) els.suggest.hidden = true;
+    const rm = t.closest("[data-rm]");
+    if (rm) { selected.splice(+rm.dataset.rm, 1); render(); return; }
+    if (t.closest("[data-clear]")) { selected = []; render(); return; }
+    const un = t.closest("[data-uncmp]");
+    if (un) { compare = compare.filter((x) => x !== un.dataset.uncmp); syncChecks(); renderCompareBar(); return; }
+    if (t.closest("[data-cmpclear]")) { compare = []; syncChecks(); renderCompareBar(); return; }
+    if (t.closest("[data-cmpopen]")) { openCompare(); return; }
+    if (t.closest("[data-cmpclose]") || t === els.cmpModal) { closeCompare(); return; }
+    const jump = t.closest("[data-jump]");
+    if (jump) {
+      const card = document.getElementById("pkg-" + jump.dataset.jump);
+      if (card) {
+        card.classList.add("open", "flash");
+        card.querySelector("[data-toggle]").textContent = "Hide tests and parameters";
+        card.scrollIntoView({ behavior: "smooth", block: "start" });
+        setTimeout(() => card.classList.remove("flash"), 1500);
+      }
+      return;
+    }
+    const tg = t.closest("[data-toggle]");
     if (tg) {
       const card = tg.closest(".card");
       const open = card.classList.toggle("open");
@@ -292,76 +561,16 @@
       tg.textContent = open ? "Hide tests and parameters" : "View tests and parameters";
     }
   });
-  els.sort.addEventListener("change", render);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !els.cmpModal.hidden) closeCompare(); });
 
-  // ---------- load ----------
-  // 1) Live: call the Orange Health API straight from the browser.
-  // 2) Fallback: the snapshot the GitHub Action saved from the same API (used if
-  //    the browser blocks the call, e.g. CORS, or the API is down).
-  const API_URL = "https://cerebro.orangehealth.in/api/v3/search/aggregated?query=a&city_code=del&limit=1000";
-  const num = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
-  function collect(node, out) {
-    if (Array.isArray(node)) { node.forEach((n) => collect(n, out)); return; }
-    if (node && typeof node === "object") {
-      if (Array.isArray(node.testsMetadata) && (node.packageName || node.name)) out.push(node);
-      for (const v of Object.values(node)) if (v && typeof v === "object") collect(v, out);
-    }
-  }
-  function slimLive(json) {
-    const raw = [];
-    collect(json, raw);
-    const seen = new Set();
-    return raw.filter((p) => {
-      const k = String(p.id ?? p.orangePackageId ?? p.packageName);
-      if (seen.has(k) || p.isCampSpecific || p.status === 0 || /inactive/i.test(String(p.status ?? ""))) return false;
-      seen.add(k); return true;
-    }).map((p) => {
-      const t = p.testsMetadata.map((x) => ({
-        id: x.id ?? x.orangeTestId ?? x.testName, name: x.testName || x.name || "",
-        alias: Array.isArray(x.testAlias) ? x.testAlias.filter(Boolean) : [],
-        price: num(x.consumerPrice), mrp: num(x.strikeOffPrice), fasting: !!Number(x.isFastingRequired || 0),
-        params: (x.parameters || []).map((y) => (typeof y === "string" ? y : y?.name)).filter(Boolean),
-      }));
-      return {
-        id: p.id ?? p.orangePackageId, name: p.packageName || p.name, price: num(p.consumerPrice), mrp: num(p.totalTestsPrice),
-        params: num(p.numberOfParameters) ?? t.reduce((s, x) => s + x.params.length, 0),
-        fasting: !!Number(p.isFastingRequired || 0), gender: p.genderDescription || null,
-        tat: p.labTatString || p.appTatInformation?.tat_string || null,
-        samples: Array.isArray(p.collectableSample) ? p.collectableSample : [], tests: t,
-      };
-    });
-  }
-  const getJson = (url, ms) => {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), ms);
-    return fetch(url, { signal: ctl.signal, cache: "no-cache" })
-      .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .finally(() => clearTimeout(timer));
-  };
-  const fmt = (d) => new Date(d).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
-
-  function start(list, label) {
-    packages = list.filter((p) => p.tests?.length);
-    buildIndex();
-    els.updated.textContent = `${label} · ${packages.length} packages · ${tests.size} tests`;
-    loadHash();
-    render();
-    els.q.focus();
-  }
-
-  getJson(API_URL, 8000)
-    .then((json) => {
-      const list = slimLive(json);
-      if (!list.length) throw new Error("no packages in live response");
-      start(list, `Live from Orange Health API, ${fmt(Date.now())}`);
-    })
-    .catch((liveErr) => {
-      console.warn("Live API unavailable, using saved snapshot:", liveErr.message);
-      return getJson("data/packages.json", 15000).then((data) =>
-        start(data.packages || [], `Saved from Orange Health API ${data.updatedAt ? fmt(data.updatedAt) : ""} (live call blocked by the browser)`)
-      );
-    })
-    .catch((err) => {
-      els.status.textContent = "Could not load package data (" + err.message + ").";
+  // ---------- start ----------
+  getJson("data/cities.json", 8000)
+    .then((d) => { if (Array.isArray(d.cities) && d.cities.length) cities = d.cities; })
+    .catch(() => {})
+    .finally(() => {
+      const want = hashCity(pendingHash) || store.get("po-city") || "del";
+      const code = cities.some((c) => c.code === want) ? want : (cities.find((c) => c.code === "del") || cities[0]).code;
+      loadCity(code, false);
+      els.q.focus();
     });
 })();

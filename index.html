@@ -13,14 +13,14 @@
   <header class="top">
     <div class="wrap">
       <div class="brand"><span class="dot"></span>Package Optimizer</div>
-      <div class="city" id="city">Delhi NCR</div>
+      <label class="city-pick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span class="sr">City</span><select id="city" aria-label="City"><option value="del">Delhi NCR</option></select></label>
     </div>
   </header>
 
   <section class="hero">
     <div class="wrap">
       <h1>Find the right package for your tests</h1>
-      <p class="sub">Search a test or parameter. Add more than one to find the package that covers them all for the lowest price.</p>
+      <p class="sub">Search a test or parameter. Add more than one to find the package that covers them all. Tick Compare on any packages to see them side by side.</p>
       <div class="search" id="searchBox">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input id="q" type="search" autocomplete="off" placeholder="Search tests, e.g. HbA1c, TSH, Vitamin D" aria-label="Search tests" aria-autocomplete="list" aria-controls="suggest">
@@ -32,14 +32,17 @@
 
   <main class="wrap">
     <div id="summary" class="summary" hidden></div>
+    <section id="picks" class="picks" hidden></section>
     <div class="toolbar" id="toolbar" hidden>
       <div id="count" class="count"></div>
       <label class="sort">Sort
         <select id="sort">
           <option value="match">Best match</option>
           <option value="price">Lowest price</option>
+          <option value="tat">Fastest report</option>
           <option value="params">Most parameters</option>
-          <option value="value">Biggest discount</option>
+          <option value="value">Best value (₹ per parameter)</option>
+          <option value="discount">Biggest discount</option>
         </select>
       </label>
     </div>
@@ -51,6 +54,14 @@
     <span id="updated"></span>
     <span>Prices and package contents come from the Orange Health search API and can change. Check the app before booking.</span>
   </footer>
+
+  <div id="cmpBar" class="cmp-bar" hidden></div>
+  <div id="cmpModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="cmpTitle">
+    <div class="modal-box">
+      <div class="modal-head"><h2 id="cmpTitle">Compare packages</h2><button class="close" data-cmpclose aria-label="Close">×</button></div>
+      <div id="cmpBody"></div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>
