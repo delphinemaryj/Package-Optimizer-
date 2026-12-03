@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Package Optimizer</title>
+  <meta name="description" content="Search a lab test and see every health package that includes it, with parameters and prices.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <div class="brand"><span class="dot"></span>Package Optimizer</div>
+      <div class="city" id="city">Delhi NCR</div>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="wrap">
+      <h1>Find the right package for your tests</h1>
+      <p class="sub">Search a test or parameter. Add more than one to find the package that covers them all for the lowest price.</p>
+      <div class="search" id="searchBox">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" type="search" autocomplete="off" placeholder="Search tests, e.g. HbA1c, TSH, Vitamin D" aria-label="Search tests" aria-autocomplete="list" aria-controls="suggest">
+        <ul id="suggest" class="suggest" role="listbox" hidden></ul>
+      </div>
+      <div id="chips" class="chips"></div>
+    </div>
+  </section>
+
+  <main class="wrap">
+    <div id="summary" class="summary" hidden></div>
+    <div class="toolbar" id="toolbar" hidden>
+      <div id="count" class="count"></div>
+      <label class="sort">Sort
+        <select id="sort">
+          <option value="match">Best match</option>
+          <option value="price">Lowest price</option>
+          <option value="params">Most parameters</option>
+          <option value="value">Biggest discount</option>
+        </select>
+      </label>
+    </div>
+    <div id="results" class="results"></div>
+    <div id="status" class="status">Loading packages…</div>
+  </main>
+
+  <footer class="foot wrap">
+    <span id="updated"></span>
+    <span>Prices and package contents come from the Orange Health search API and can change. Check the app before booking.</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
