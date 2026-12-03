@@ -467,12 +467,12 @@
   function renderBrowse() {
     const q = norm($("bq").value);
     const words = q.split(" ").filter(Boolean);
-    let g = GROUPS.find((x) => x.k === S.group) || GROUPS[0];
+    let g = GROUPS[0]; // category buttons removed at Delphine's request
     // Typing "men" or "women" picks that group.
     const gw = words.find((w) => /^(men|mens|male|man)$/.test(w) || /^(women|womens|female|woman|ladies)$/.test(w));
     let textWords = words;
     if (gw) { g = GROUPS.find((x) => x.k === (/^(men|mens|male|man)$/.test(gw) ? "men" : "women")); textWords = words.filter((w) => w !== gw && !/^(package|packages|checkup|health)$/.test(w)); }
-    $("groups").innerHTML = GROUPS.map((x) => {
+    if ($("groups")) $("groups").innerHTML = GROUPS.map((x) => {
       const n = S.packages.filter(x.f).length;
       return n || x.k === "all" ? `<button data-group="${x.k}" aria-pressed="${x.k === g.k}">${esc(x.l)} <span>${n}</span></button>` : "";
     }).join("");
