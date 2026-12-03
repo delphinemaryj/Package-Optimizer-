@@ -597,12 +597,23 @@
 
     // Individual tests already fully covered by a package in the cart.
     const removable = items.filter((it) => it.c.k === "t").map((it) => {
-      const by = items.find((o) => o.c.k === "p" && coverage(o.obj, { type: "test", key: it.c.id }) === "full");
+      let by = items.find((o) => o.c.k === "p" && coverage(o.obj, { type: "test", key: it.c.id }) === "full");
+      if (!by) {
+        // Or every parameter of this test is already measured by another item (e.g. TSH inside TFT).
+        const mine = it.obj.params.map(norm);
+        const paramsOf = (o) => new Set(o.tests.flatMap((t) => t.params.map(norm)));
+        by = mine.length && items.find((o, j) => {
+          if (o === it) return false;
+          const ps = paramsOf(o);
+          if (!mine.every((n) => ps.has(n))) return false;
+          return ps.size > mine.length || j < items.indexOf(it); // identical tests: keep the first one
+        });
+      }
       return by && { it, by };
     }).filter(Boolean);
 
     const names = (set) => [...set].map((i) => `<b>${esc(items[i].name)}</b>`).join(" and ");
-    $("cartOverlap").innerHTML = items.length < 2 ? "" : `<h2 class="sec">Overlapping tests</h2>` + (dupTests.length || dupParams.length ? `
+    $("cartOverlap").innerHTML = items.length < 2 ? "" : `<h2 class="sec">Overlapping tests</h2>` + (dupTests.length || dupParams.length || removable.length ? `
       <div class="overlap">
         ${removable.length ? `<div class="ov-tip">${removable.map((r) => `<p>💡 <b>${esc(r.it.name)}</b> is already included in <b>${esc(r.by.name)}</b>. Remove it to save ${rupee(r.it.price)}. <button class="linkbtn" data-cart="t:${esc(r.it.c.id)}">Remove</button></p>`).join("")}</div>` : ""}
         ${dupTests.length ? `<p class="ov-h">${plural(dupTests.length, "test")} appear${dupTests.length === 1 ? "s" : ""} more than once</p><ul class="ov-list">${dupTests.map((x) => `<li><span class="ov-name">${esc(x.t.name)}</span><span class="ov-in">in ${names(x.at)}</span></li>`).join("")}</ul>` : ""}
@@ -622,6 +633,7 @@
       ${mrp > total ? `<span class="save">You save ${rupee(mrp - total)} on MRP ${rupee(mrp)}</span>` : ""}
       <ul class="plan-lines">${items.map((it) => `<li><span>${esc(it.name)}</span><b>${rupee(it.price)}</b></li>`).join("") || `<li><span>No items yet</span><b>₹0</b></li>`}
         ${items.length ? `<li><span>Unique tests</span><b>${need.size}</b></li><li><span>Report time</span><b>${esc(hLabel(hs.length ? Math.max(...hs) : null) || "–")}</b></li>` : ""}</ul>
+      ${removable.length ? `<p class="plan-note">💡 Remove ${removable.map((r) => `<b>${esc(r.it.name)}</b>`).join(", ")} to save ${rupee(removable.reduce((a, r) => a + (r.it.price || 0), 0))}. ${removable.length === 1 ? "It is" : "They are"} already covered by other items in your cart.</p>` : ""}
       ${dupTests.length ? `<p class="plan-note">⚠️ ${plural(dupTests.length, "test")} counted more than once (about ${rupee(dupValue)} at individual prices).</p>` : ""}
       ${better ? `<div class="alt">💡 <b>${esc(better.name)}</b> covers everything in your cart for <b>${rupee(better.price)}</b>, saving ${rupee(total - better.price)}. <button class="btn ghost" data-cartswap="${esc(better.id)}">Use this package instead</button></div>` : ""}
       ${items.length ? `<div class="actions"><button class="linkbtn" data-cartclear>Empty cart</button></div>` : ""}`;
