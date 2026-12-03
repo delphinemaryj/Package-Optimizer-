@@ -6,15 +6,14 @@ const BASE = process.env.API_BASE || "https://cerebro.orangehealth.in/api/v3/sea
 // Same call the site makes: query=a returns every package for a city.
 const QUERIES = (process.env.QUERIES || "a").split(",").map((q) => q.trim()).filter(Boolean);
 
-// The API has no city list, so try known Orange Health city codes (and common
-// spellings) and keep the ones that return packages. First code per name wins.
-const CITY_CANDIDATES = [
-  ["del", "Delhi NCR"],
-  ["blr", "Bengaluru"], ["bng", "Bengaluru"], ["ban", "Bengaluru"],
-  ["hyd", "Hyderabad"], ["mum", "Mumbai"], ["bom", "Mumbai"],
-  ["pun", "Pune"], ["pune", "Pune"], ["che", "Chennai"], ["chn", "Chennai"], ["maa", "Chennai"],
-  ["kol", "Kolkata"], ["ccu", "Kolkata"], ["ahm", "Ahmedabad"], ["amd", "Ahmedabad"],
-  ["jai", "Jaipur"], ["lko", "Lucknow"], ["chd", "Chandigarh"],
+// The cities shown in the dropdown, in order. Each lists codes to try; the
+// first code that returns packages is used.
+const CITIES = [
+  { name: "Bangalore", codes: ["blr"] },
+  { name: "Mumbai", codes: ["mum"] },
+  { name: "Hyderabad", codes: ["hyd"] },
+  { name: "Pune", codes: ["pnq", "pun", "pune", "pne", "pn", "poo", "pnc", "pu"] },
+  { name: "NCR", codes: ["del"] },
 ];
 const ONLY = process.env.CITY_CODE ? process.env.CITY_CODE.split(",") : null;
 
@@ -108,22 +107,22 @@ async function fetchCity(city) {
 await mkdir("data", { recursive: true });
 const updatedAt = new Date().toISOString();
 const cities = [];
-const seenNames = new Set();
-
-const candidates = ONLY ? ONLY.map((c) => [c, CITY_CANDIDATES.find(([k]) => k === c)?.[1] || c.toUpperCase()]) : CITY_CANDIDATES;
-for (const [code, name] of candidates) {
-  if (seenNames.has(name)) continue;
-  const packages = await fetchCity(code);
-  console.log(`city ${code} (${name}): ${packages.length} packages`);
-  if (!packages.length) continue;
-  seenNames.add(name);
-  cities.push({ code, name, count: packages.length });
-  await writeFile(`data/packages-${code}.json`, JSON.stringify({ city: code, cityName: name, updatedAt, packages }));
+const wanted = ONLY ? CITIES.filter((c) => c.codes.some((k) => ONLY.includes(k))) : CITIES;
+for (const { name, codes } of wanted) {
+  let found = null;
+  for (const code of codes) {
+    const packages = await fetchCity(code);
+    console.log(`city ${name} code ${code}: ${packages.length} packages`);
+    if (packages.length) { found = { code, packages }; break; }
+  }
+  if (!found) { cities.push({ code: codes[0], name, count: 0 }); continue; }
+  cities.push({ code: found.code, name, count: found.packages.length });
+  await writeFile(`data/packages-${found.code}.json`, JSON.stringify({ city: found.code, cityName: name, updatedAt, packages: found.packages }));
 }
 
-if (!cities.length) {
+if (!cities.some((c) => c.count)) {
   console.error("No packages fetched for any city; refusing to publish empty data.");
   process.exit(1);
 }
 await writeFile("data/cities.json", JSON.stringify({ updatedAt, cities }));
-console.log(`Wrote ${cities.length} cities: ${cities.map((c) => c.code).join(", ")}`);
+console.log(`Cities: ${cities.map((c) => `${c.name}=${c.code}(${c.count})`).join(", ")}`);

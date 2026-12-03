@@ -10,7 +10,15 @@
   };
 
   const API = "https://cerebro.orangehealth.in/api/v3/search/aggregated";
-  const FALLBACK_CITIES = [{ code: "del", name: "Delhi NCR" }];
+  // Always shown in the dropdown. data/cities.json (written by the daily job)
+// can correct a code, e.g. once Pune's code is confirmed.
+const FALLBACK_CITIES = [
+    { code: "blr", name: "Bangalore" },
+    { code: "mum", name: "Mumbai" },
+    { code: "hyd", name: "Hyderabad" },
+    { code: "pnq", name: "Pune" },
+    { code: "del", name: "NCR" },
+  ];
   const MAX_COMPARE = 4;
 
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -353,7 +361,7 @@
       ? `${plural(list.length, "package")} include${list.length === 1 ? "s" : ""} ${selected.length > 1 ? "your selections" : selected[0].name}`
       : `All ${list.length} packages`;
     els.results.innerHTML = list.map((x) => cardHtml(x.p, ctx)).join("");
-    els.status.textContent = list.length ? "" : (packages.length ? "No package includes this. Try another test." : "No packages found for this city.");
+    els.status.textContent = list.length ? "" : (packages.length ? "No package includes this. Try another test." : `No packages are available in ${cities.find((c) => c.code === city)?.name || "this city"} yet.`);
     renderCompareBar();
     saveHash();
   }
@@ -496,7 +504,8 @@
         if (token !== loadToken) return;
         console.warn("Live API unavailable, using saved snapshot:", liveErr.message);
         return getJson(`data/packages-${code}.json`, 15000)
-          .then((data) => start(data.packages || [], `Saved from Orange Health API ${data.updatedAt ? fmt(data.updatedAt) : ""}`));
+          .then((data) => start(data.packages || [], `Saved from Orange Health API ${data.updatedAt ? fmt(data.updatedAt) : ""}`))
+          .catch(() => start([], "No data for this city"));
       })
       .catch((err) => {
         if (token === loadToken) els.status.textContent = "Could not load package data (" + err.message + ").";
@@ -564,8 +573,11 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !els.cmpModal.hidden) closeCompare(); });
 
   // ---------- start ----------
-  getJson("data/cities.json", 8000)
-    .then((d) => { if (Array.isArray(d.cities) && d.cities.length) cities = d.cities; })
+  getJson("data/cities.json?v=" + Date.now(), 8000)
+    .then((d) => {
+      if (!Array.isArray(d.cities)) return;
+      cities = FALLBACK_CITIES.map((c) => d.cities.find((x) => x.name === c.name) || c);
+    })
     .catch(() => {})
     .finally(() => {
       const want = hashCity(pendingHash) || store.get("po-city") || "del";
