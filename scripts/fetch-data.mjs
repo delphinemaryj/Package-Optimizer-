@@ -109,19 +109,13 @@ await mkdir("data", { recursive: true });
 const updatedAt = new Date().toISOString();
 const cities = [];
 const seenNames = new Set();
-const seenPrints = new Set();
-// If the API ignores an unknown city code and returns another city's list,
-// the fingerprint matches one we already have, so skip it.
-const fingerprint = (ps) => ps.map((p) => `${p.id}:${p.price}`).sort().join("|");
+
 const candidates = ONLY ? ONLY.map((c) => [c, CITY_CANDIDATES.find(([k]) => k === c)?.[1] || c.toUpperCase()]) : CITY_CANDIDATES;
 for (const [code, name] of candidates) {
   if (seenNames.has(name)) continue;
   const packages = await fetchCity(code);
   console.log(`city ${code} (${name}): ${packages.length} packages`);
   if (!packages.length) continue;
-  const fp = fingerprint(packages);
-  if (seenPrints.has(fp)) { console.log(`  skipping ${code}: same list as a city already added`); continue; }
-  seenPrints.add(fp);
   seenNames.add(name);
   cities.push({ code, name, count: packages.length });
   await writeFile(`data/packages-${code}.json`, JSON.stringify({ city: code, cityName: name, updatedAt, packages }));
