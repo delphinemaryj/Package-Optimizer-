@@ -295,15 +295,71 @@
   els.sort.addEventListener("change", render);
 
   // ---------- load ----------
-  fetch("data/packages.json", { cache: "no-cache" })
-    .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-    .then((data) => {
-      packages = (data.packages || []).filter((p) => p.tests?.length);
-      buildIndex();
-      if (data.updatedAt) els.updated.textContent = `Data updated ${new Date(data.updatedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} · ${packages.length} packages · ${tests.size} tests`;
-      loadHash();
-      render();
-      els.q.focus();
+  // 1) Live: call the Orange Health API straight from the browser.
+  // 2) Fallback: the snapshot the GitHub Action saved from the same API (used if
+  //    the browser blocks the call, e.g. CORS, or the API is down).
+  const API_URL = "https://cerebro.orangehealth.in/api/v3/search/aggregated?query=a&city_code=del&limit=1000";
+  const num = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
+  function collect(node, out) {
+    if (Array.isArray(node)) { node.forEach((n) => collect(n, out)); return; }
+    if (node && typeof node === "object") {
+      if (Array.isArray(node.testsMetadata) && (node.packageName || node.name)) out.push(node);
+      for (const v of Object.values(node)) if (v && typeof v === "object") collect(v, out);
+    }
+  }
+  function slimLive(json) {
+    const raw = [];
+    collect(json, raw);
+    const seen = new Set();
+    return raw.filter((p) => {
+      const k = String(p.id ?? p.orangePackageId ?? p.packageName);
+      if (seen.has(k) || p.isCampSpecific || p.status === 0 || /inactive/i.test(String(p.status ?? ""))) return false;
+      seen.add(k); return true;
+    }).map((p) => {
+      const t = p.testsMetadata.map((x) => ({
+        id: x.id ?? x.orangeTestId ?? x.testName, name: x.testName || x.name || "",
+        alias: Array.isArray(x.testAlias) ? x.testAlias.filter(Boolean) : [],
+        price: num(x.consumerPrice), mrp: num(x.strikeOffPrice), fasting: !!Number(x.isFastingRequired || 0),
+        params: (x.parameters || []).map((y) => (typeof y === "string" ? y : y?.name)).filter(Boolean),
+      }));
+      return {
+        id: p.id ?? p.orangePackageId, name: p.packageName || p.name, price: num(p.consumerPrice), mrp: num(p.totalTestsPrice),
+        params: num(p.numberOfParameters) ?? t.reduce((s, x) => s + x.params.length, 0),
+        fasting: !!Number(p.isFastingRequired || 0), gender: p.genderDescription || null,
+        tat: p.labTatString || p.appTatInformation?.tat_string || null,
+        samples: Array.isArray(p.collectableSample) ? p.collectableSample : [], tests: t,
+      };
+    });
+  }
+  const getJson = (url, ms) => {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), ms);
+    return fetch(url, { signal: ctl.signal, cache: "no-cache" })
+      .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .finally(() => clearTimeout(timer));
+  };
+  const fmt = (d) => new Date(d).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+
+  function start(list, label) {
+    packages = list.filter((p) => p.tests?.length);
+    buildIndex();
+    els.updated.textContent = `${label} · ${packages.length} packages · ${tests.size} tests`;
+    loadHash();
+    render();
+    els.q.focus();
+  }
+
+  getJson(API_URL, 8000)
+    .then((json) => {
+      const list = slimLive(json);
+      if (!list.length) throw new Error("no packages in live response");
+      start(list, `Live from Orange Health API, ${fmt(Date.now())}`);
+    })
+    .catch((liveErr) => {
+      console.warn("Live API unavailable, using saved snapshot:", liveErr.message);
+      return getJson("data/packages.json", 15000).then((data) =>
+        start(data.packages || [], `Saved from Orange Health API ${data.updatedAt ? fmt(data.updatedAt) : ""} (live call blocked by the browser)`)
+      );
     })
     .catch((err) => {
       els.status.textContent = "Could not load package data (" + err.message + ").";

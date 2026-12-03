@@ -4,8 +4,9 @@ import { writeFile, mkdir } from "node:fs/promises";
 
 const CITY = process.env.CITY_CODE || "del";
 const BASE = process.env.API_BASE || "https://cerebro.orangehealth.in/api/v3/search/aggregated";
-// The API needs a query; sweep single letters and digits and merge by id.
-const QUERIES = "abcdefghijklmnopqrstuvwxyz0123456789".split("");
+// Same call the site makes: query=a returns every package for the city.
+// Extra queries can be added (comma separated) via QUERIES env; results merge by id.
+const QUERIES = (process.env.QUERIES || "a").split(",").map((q) => q.trim()).filter(Boolean);
 
 function collectPackages(node, out) {
   if (Array.isArray(node)) { for (const n of node) collectPackages(n, out); return; }
