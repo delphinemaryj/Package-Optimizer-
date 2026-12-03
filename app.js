@@ -432,7 +432,30 @@
         <p class="plan-note">${best ? `Cheaper than any package. The cheapest package option is ${esc(best.p.name)}${best.missing.length ? " with add-ons" : ""} at ${rupee(best.total)}.` : `No package includes ${many ? "these tests" : "this test"}, so book ${many ? "them" : "it"} individually.`}</p>`;
     } else {
       $("plan").innerHTML = `<p class="eyebrow">Best plan</p><h3>Price not available</h3><p>One of the tests has no individual price, so a full plan can't be worked out.</p>`;
-    }
+       }
+    const alarm = overlapAlarm();
+    if (alarm) $("plan").insertAdjacentHTML("afterbegin", alarm);
+  }
+  // Picked tests that are already inside another picked test (e.g. ESR inside CBP).
+  function selectionOverlaps() {
+    const sel = S.selected;
+    const ps = sel.map((x) => {
+      if (x.type === "param") return new Set([x.key]);
+      const t = S.tests.get(x.key);
+      return new Set((t?.params || []).map(norm));
+    });
+    const out = [];
+    sel.forEach((x, i) => {
+      if (!ps[i].size) return;
+      const j = sel.findIndex((y, k) => k !== i && [...ps[i]].every((n) => ps[k].has(n)) && (ps[k].size > ps[i].size || k < i));
+      if (j >= 0) out.push({ i, inner: x, outer: sel[j], save: soloCost(x) });
+    });
+    return out;
+  }
+  function overlapAlarm() {
+    const ov = selectionOverlaps();
+    if (!ov.length) return "";
+    return `<div class="alarm" role="alert"><p class="alarm-h">⚠️ Overlapping tests</p>${ov.map((o) => `<p><b>${esc(o.inner.name)}</b> is already included in <b>${esc(o.outer.name)}</b>.${o.save ? ` Remove it to save ${rupee(o.save)}.` : ""} <button class="linkbtn" data-rm="${o.i}">Remove</button></p>`).join("")}</div>`;
   }
   function addSelection(s) {
     if (!S.selected.some((x) => x.type === s.type && x.key === s.key)) S.selected.push(s);
@@ -615,7 +638,7 @@
     const names = (set) => [...set].map((i) => `<b>${esc(items[i].name)}</b>`).join(" and ");
     $("cartOverlap").innerHTML = items.length < 2 ? "" : `<h2 class="sec">Overlapping tests</h2>` + (dupTests.length || dupParams.length || removable.length ? `
       <div class="overlap">
-        ${removable.length ? `<div class="ov-tip">${removable.map((r) => `<p>💡 <b>${esc(r.it.name)}</b> is already included in <b>${esc(r.by.name)}</b>. Remove it to save ${rupee(r.it.price)}. <button class="linkbtn" data-cart="t:${esc(r.it.c.id)}">Remove</button></p>`).join("")}</div>` : ""}
+        ${removable.length ? `<div class="alarm" role="alert"><p class="alarm-h">⚠️ Overlapping tests</p>${removable.map((r) => `<p><b>${esc(r.it.name)}</b> is already included in <b>${esc(r.by.name)}</b>. Remove it to save ${rupee(r.it.price)}. <button class="linkbtn" data-cart="t:${esc(r.it.c.id)}">Remove</button></p>`).join("")}</div>` : ""}
         ${dupTests.length ? `<p class="ov-h">${plural(dupTests.length, "test")} appear${dupTests.length === 1 ? "s" : ""} more than once</p><ul class="ov-list">${dupTests.map((x) => `<li><span class="ov-name">${esc(x.t.name)}</span><span class="ov-in">in ${names(x.at)}</span></li>`).join("")}</ul>` : ""}
         ${dupParams.length ? `<p class="ov-h">${plural(dupParams.length, "parameter")} repeated across different tests</p><ul class="ov-list">${dupParams.map((x) => `<li><span class="ov-name">${esc(x.name)}</span><span class="ov-in">in ${names(x.at)}</span></li>`).join("")}</ul>` : ""}
       </div>` : `<div class="empty ok">✓ No overlap. Every test in your cart appears only once.</div>`);
