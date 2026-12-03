@@ -4,10 +4,10 @@ Live site: https://delphinemaryj.github.io/Package-Optimizer-/
 
 Four tabs:
 
-- **Package finder**: search a test, parameter or package (HbA1c, TSH, GTT). See every package that includes it, with all parameters. Add more tests and the **Best plan** panel finds the cheapest way to cover them: one package, a package plus add-on tests, or the tests on their own. Filter by gender and show partial matches.
-- **Test lookup**: type any test, short name or parameter (TFT, CBC, Ferritin) to see its price, TAT, fasting, sample type, aliases and parameters, and how many packages include it. Includes tests that aren't in any package, such as Procalcitonin.
-- **Browse packages**: search or pick a group (Men, Women, Full body, Senior citizen, Kids, Diabetes, Allergy and more), then "Check tests against this package" or "+ Compare".
-- **Compare packages**: pick 2 or 3 packages to see price, MRP, savings, TAT, tests, parameters and price per parameter side by side, every test in each, and the parameters only one package has.
+- **Smart Plan**: search a test, parameter or package (HbA1c, TSH, GTT). See every package that includes it, with all parameters. Add more tests and the **Best plan** panel finds the cheapest way to cover them: one package, a package plus add-on tests, or the tests on their own. Filter by gender and show partial matches.
+- **Test Explorer**: type any test, short name or parameter (TFT, CBC, Ferritin) to see its price, TAT, fasting, sample type, aliases and parameters, and how many packages include it. Includes tests that aren't in any package, such as Procalcitonin.
+- **All Packages**: search and sort every package, then "Check tests against this package" or "+ Compare".
+- **Side-by-Side**: pick 2 or 3 packages to see price, MRP, savings, TAT, tests, parameters and price per parameter side by side, and every test in each.
 
 Cities: Bangalore (`blr`), Mumbai (`mum`), Hyderabad (`hyd`), Pune (`pnq`), NCR (`del`).
 

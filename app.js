@@ -498,7 +498,7 @@
     const ps = S.compare.map(pkgById).filter(Boolean);
     $("cpicked").innerHTML = ps.map((p) => `<span class="chip pkg">${esc(p.name)}<button class="x" data-cmp="${esc(p.id)}" aria-label="Remove">×</button></span>`).join("");
     if (ps.length < 2) {
-      $("cbody").innerHTML = `<div class="empty">${ps.length ? "Add one more package to compare." : "No packages picked yet. Search above, or open Browse packages and tap “+ Compare”."}</div>`;
+      $("cbody").innerHTML = `<div class="empty">${ps.length ? "Add one more package to compare." : "No packages picked yet. Search above, or open All Packages and tap “+ Compare”."}</div>`;
       return;
     }
     const minP = Math.min(...ps.map((p) => p.price ?? Infinity));
