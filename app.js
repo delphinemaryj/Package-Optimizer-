@@ -80,7 +80,7 @@ const FALLBACK_CITIES = [
   }
   const slimTest = (x) => ({
     id: x.id ?? x.orangeTestId ?? x.testName, name: x.testName || x.name || "",
-    alias: Array.isArray(x.testAlias) ? x.testAlias.filter(Boolean) : [],
+    alias: splitAlias(x.testAlias),
     price: num(x.consumerPrice), mrp: num(x.strikeOffPrice), fasting: !!Number(x.isFastingRequired || 0),
     tat: x.labTatString || x.appTatInformation?.tat_string || null, labTat: num(x.labTat),
     params: (x.parameters || []).map((y) => (typeof y === "string" ? y : y?.name)).filter(Boolean),
@@ -104,7 +104,7 @@ const FALLBACK_CITIES = [
     }).map((p) => {
       const t = p.testsMetadata.map((x) => ({
         id: x.id ?? x.orangeTestId ?? x.testName, name: x.testName || x.name || "",
-        alias: Array.isArray(x.testAlias) ? x.testAlias.filter(Boolean) : [],
+        alias: splitAlias(x.testAlias),
         price: num(x.consumerPrice), mrp: num(x.strikeOffPrice), fasting: !!Number(x.isFastingRequired || 0),
         tat: x.labTatString || x.appTatInformation?.tat_string || null, labTat: num(x.labTat),
         params: (x.parameters || []).map((y) => (typeof y === "string" ? y : y?.name)).filter(Boolean),
@@ -120,6 +120,19 @@ const FALLBACK_CITIES = [
     });
   }
 
+  // Common short names the catalogue doesn't spell out. Each maps to words
+  // that appear in the real test names.
+  const SYNONYMS = {
+    gtt: ["glucose challenge", "glucose tolerance"], ogtt: ["glucose challenge", "glucose tolerance"],
+    "glucose tolerance": ["glucose challenge"], gct: ["glucose challenge"], ogct: ["glucose challenge"],
+    sugar: ["glucose", "sugar"], "blood sugar": ["glucose", "blood sugar"], cbc: ["complete blood count", "haemogram", "hemogram"],
+    kft: ["kidney function", "renal function"], rft: ["renal function", "kidney function"], lft: ["liver function"],
+    tft: ["thyroid"], vit: ["vitamin"], "vit d": ["vitamin d"], "vit b12": ["vitamin b12"], b12: ["vitamin b12"],
+    pct: ["procalcitonin"], crp: ["c reactive protein", "crp"], esr: ["erythrocyte sedimentation", "esr"],
+    hba1c: ["hba1c", "glycosylated"], psa: ["prostate specific antigen", "psa"], ua: ["uric acid"],
+  };
+  const splitAlias = (a) => (Array.isArray(a) ? a : [])
+    .flatMap((x) => String(x || "").split("|")).map((x) => x.trim()).filter(Boolean);
   const testKey = (t) => (t.id != null && t.id !== "" ? "id:" + t.id : "n:" + norm(t.name));
 
   function buildIndex(standalone) {
@@ -196,6 +209,7 @@ const FALLBACK_CITIES = [
     if (n.startsWith(q)) return 80;
     if (n.split(" ").some((w) => w.startsWith(q))) return 60;
     if (words.every((w) => n.includes(w))) return 40;
+    if (q.length >= 3 && n.replace(/ /g, "").includes(q.replace(/ /g, ""))) return 30;
     return 0;
   }
 
@@ -206,7 +220,8 @@ const FALLBACK_CITIES = [
     const chosen = new Set(selected.map((s) => s.type + s.key));
     const out = [];
     for (const t of tests.values()) {
-      const s = Math.max(score(t.name, q, words), ...t.alias.map((a) => score(a, q, words) - 5));
+      const syn = (SYNONYMS[q] || []).map((x) => (norm(t.name).includes(x) || t.alias.some((a) => norm(a).includes(x)) ? 55 : 0));
+      const s = Math.max(score(t.name, q, words), ...t.alias.map((a) => score(a, q, words) - 5), ...syn);
       if (s > 0 && !chosen.has("test" + t.key)) out.push({ type: "test", key: t.key, name: t.name, s: s + Math.min(t.pkgCount, 10) / 10, meta: t.pkgCount ? `in ${plural(t.pkgCount, "package")}` : `individual · ${rupee(t.price)}` });
     }
     for (const [k, pe] of params) {
@@ -215,7 +230,7 @@ const FALLBACK_CITIES = [
         out.push({ type: "param", key: k, name: pe.name, s: s - 10, meta: `in ${plural(pe.testKeys.size, "test")}` });
       }
     }
-    return out.sort((a, b) => b.s - a.s || a.name.localeCompare(b.name)).slice(0, 12);
+    return out.sort((a, b) => b.s - a.s || a.name.localeCompare(b.name)).slice(0, 20);
   }
 
   function highlight(name, raw) {

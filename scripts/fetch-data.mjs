@@ -31,7 +31,7 @@ function slimTest(t) {
   return {
     id: t.id ?? t.orangeTestId ?? t.testName,
     name: t.testName || t.name || "",
-    alias: Array.isArray(t.testAlias) ? t.testAlias.filter(Boolean) : [],
+    alias: (Array.isArray(t.testAlias) ? t.testAlias : []).flatMap((x) => String(x || "").split("|")).map((x) => x.trim()).filter(Boolean),
     price: num(t.consumerPrice),
     mrp: num(t.strikeOffPrice),
     fasting: !!Number(t.isFastingRequired || 0),
