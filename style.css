@@ -355,8 +355,15 @@ html { background: #fff6ec; }
 .price .mrp { margin-left: 8px; }
 
 /* ===== Palettes (switch with the dots in the header) ===== */
-:root, [data-theme="citrus"] {
-  /* Citrus Fresh: orange + lime + teal. Recommended: warm, healthy, on-brand. */
+:root, [data-theme="ocean"] {
+  /* Ocean Calm: teal, aqua and blue. Default. */
+  --c1: #00b4d8; --c12: #0096c7; --c2: #48cae4; --c3: #3a57e8; --c34: #5e60ce; --c4: #0077b6; --c5: #06d6a0; --c6: #52b788; --c7: #ffd166;
+  --t1: #e0f7fc; --t2: #e6f8fb; --t3: #e8ebff; --t4: #e1f0fa; --t5: #dcf9ef;
+  --hero: linear-gradient(115deg, #06d6a0 0%, #00b4d8 40%, #0077b6 75%, #3a57e8 100%);
+  --dark1: #03304a; --dark2: #024e77;
+}
+[data-theme="citrus"] {
+  /* Citrus Fresh: orange + lime + teal. */
   --c1: #ff7a00; --c12: #ff9f1c; --c2: #f08c00; --c3: #13b48a; --c34: #0fa3b1; --c4: #1e88e5; --c5: #00a896; --c6: #7ac943; --c7: #ffd23f;
   --t1: #fff1df; --t2: #fff6d6; --t3: #e2f7ef; --t4: #e3f1ff; --t5: #ddf6f2;
   --hero: linear-gradient(115deg, #ff7a00 0%, #ff9f1c 35%, #ffbe0b 60%, #13b48a 100%);
@@ -368,13 +375,6 @@ html { background: #fff6ec; }
   --t1: #fff1e0; --t2: #ffe9f2; --t3: #f1edff; --t4: #e3ecff; --t5: #e0f7f4;
   --hero: linear-gradient(115deg, #ff8a00 0%, #ff5e62 38%, #ff3d7f 62%, #7b5cff 100%);
   --dark1: #2a1650; --dark2: #4b1d6b;
-}
-[data-theme="ocean"] {
-  /* Ocean Calm: teal, aqua and blue. Clinical and trustworthy. */
-  --c1: #00b4d8; --c12: #0096c7; --c2: #48cae4; --c3: #3a57e8; --c34: #5e60ce; --c4: #0077b6; --c5: #06d6a0; --c6: #52b788; --c7: #ffd166;
-  --t1: #e0f7fc; --t2: #e6f8fb; --t3: #e8ebff; --t4: #e1f0fa; --t5: #dcf9ef;
-  --hero: linear-gradient(115deg, #06d6a0 0%, #00b4d8 40%, #0077b6 75%, #3a57e8 100%);
-  --dark1: #03304a; --dark2: #024e77;
 }
 [data-theme="berry"] {
   /* Berry Bloom: magenta, coral and plum. */

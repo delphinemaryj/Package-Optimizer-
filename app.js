@@ -683,7 +683,7 @@
     store.set("po-theme", t);
     document.querySelectorAll("[data-theme-btn]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.themeBtn === t));
   }
-  setTheme(store.get("po-theme", "citrus"));
+  setTheme(store.get("po-theme", "ocean"));
 
   // ---------- start ----------
   readHash();
