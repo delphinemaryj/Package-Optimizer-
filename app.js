@@ -259,7 +259,7 @@
       if (!raw.trim()) { box.hidden = true; return; }
       box.innerHTML = items.length
         ? items.map((it, i) => `<li role="option" data-i="${i}" aria-selected="${i === idx}"><span><span class="k ${it.kind === "Package" ? "pkg" : ""}">${it.kind}</span>${highlight(it.name, raw)}</span><span class="m">${esc(it.meta || "")}</span></li>`).join("")
-        : `<li class="empty">Nothing matches “${esc(raw)}”</li>`;
+        : `<li class="empty">${S.packages.length ? `Nothing matches “${esc(raw)}”` : "Loading packages for this city, one moment…"}</li>`;
       box.hidden = false;
     };
     const move = (d) => {
@@ -715,14 +715,20 @@
       $("updated").textContent = `${label} · ${plural(S.packages.length, "package")} · ${plural(S.tests.size, "test")}`;
       render();
     };
-    getJson(`${API}?query=a&city_code=${encodeURIComponent(code)}&limit=1000`, 9000)
-      .then((json) => { const d = fromLive(json); if (!d.packages.length) throw new Error("empty"); S.live = true; done(d, `Live data, ${fmt(Date.now())}`); })
+    // Show the daily snapshot straight away, then swap in live prices if the API answers.
+    let shown = false, liveDone = false;
+    getJson(`data/packages-${code}.json`, 15000)
+      .then((d) => { if (!liveDone) { shown = true; done(d, `Snapshot from ${d.updatedAt ? fmt(d.updatedAt) : "the last refresh"}`); } })
+      .catch(() => {});
+    getJson(`${API}?query=a&city_code=${encodeURIComponent(code)}&limit=1000`, 12000)
+      .then((json) => { const d = fromLive(json); if (!d.packages.length) throw new Error("empty"); liveDone = true; S.live = true; done(d, `Live data, ${fmt(Date.now())}`); })
       .catch(() => {
         if (token !== loadToken) return;
         S.live = false;
+        if (shown) return;
         return getJson(`data/packages-${code}.json`, 15000)
           .then((d) => done(d, `Snapshot from ${d.updatedAt ? fmt(d.updatedAt) : "the last refresh"}`))
-          .catch((e) => { if (token === loadToken) { build({}); $("updated").textContent = "No data for this city"; $("status").textContent = "Could not load package data (" + e.message + ")."; render(); } });
+          .catch((e) => { if (token === loadToken) { build({}); $("updated").textContent = "No data for this city"; $("status").textContent = "Could not load package data (" + e.message + "). Please refresh the page."; render(); } });
       });
   }
 
