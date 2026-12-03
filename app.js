@@ -6,7 +6,7 @@
     q: $("q"), suggest: $("suggest"), chips: $("chips"), results: $("results"),
     status: $("status"), toolbar: $("toolbar"), count: $("count"), sort: $("sort"),
     summary: $("summary"), picks: $("picks"), updated: $("updated"), city: $("city"),
-    cmpBar: $("cmpBar"), cmpModal: $("cmpModal"), cmpBody: $("cmpBody"),
+    cmpBar: $("cmpBar"), tabs: $("tabs"), cmpModal: $("cmpModal"), cmpBody: $("cmpBody"),
   };
 
   const API = "https://cerebro.orangehealth.in/api/v3/search/aggregated";
@@ -41,11 +41,22 @@ const FALLBACK_CITIES = [
   let currentSuggestions = [];
   let pendingHash = location.hash.slice(1);
   let loadToken = 0;
+  let view = "pkg";        // "pkg" | "test"
+  let testLimit = 60;
 
   // ---------- TAT ----------
+  const MONTHS = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
   function tatHours(s) {
     if (!s) return null;
     const t = String(s).toLowerCase();
+    // Report date such as "Fri, 11 Dec": hours from now until the end of that day.
+    const d = t.match(/(\d{1,2})\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/);
+    if (d) {
+      const now = new Date();
+      let when = new Date(now.getFullYear(), MONTHS.indexOf(d[2]), Number(d[1]), 23, 59);
+      if (when < now - 864e5 * 30) when = new Date(now.getFullYear() + 1, MONTHS.indexOf(d[2]), Number(d[1]), 23, 59);
+      return Math.max(0, (when - now) / 36e5);
+    }
     if (/same\s*day/.test(t)) return 12;
     if (/next\s*day/.test(t)) return 24;
     const m = t.match(/(\d+(?:\.\d+)?)\s*(min|minute|hr|hour|h\b|day|d\b|week)/);
@@ -53,8 +64,10 @@ const FALLBACK_CITIES = [
     const n = Number(m[1]), u = m[2];
     return u.startsWith("min") ? n / 60 : u.startsWith("d") ? n * 24 : u.startsWith("w") ? n * 168 : n;
   }
-  const tatOf = (p) => (p.tatHours ?? tatHours(p.tat));
+  const tatOf = (p) => tatHours(p.tat) ?? p.labTat ?? null;
   const tatLabel = (p) => p.tat || "Not listed";
+  // "in 6 hours" or "by Fri, 11 Dec"
+  const tatText = (p) => (!p.tat ? "time not listed" : /\d{1,2}\s*[a-z]{3}/i.test(p.tat) && !/hour|hr|min|day|week/i.test(p.tat) ? "by " + p.tat : "in " + p.tat);
 
   // ---------- data shaping (live API response -> compact form) ----------
   const num = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
@@ -64,6 +77,21 @@ const FALLBACK_CITIES = [
       if (Array.isArray(node.testsMetadata) && (node.packageName || node.name)) out.push(node);
       for (const v of Object.values(node)) if (v && typeof v === "object") collect(v, out);
     }
+  }
+  const slimTest = (x) => ({
+    id: x.id ?? x.orangeTestId ?? x.testName, name: x.testName || x.name || "",
+    alias: Array.isArray(x.testAlias) ? x.testAlias.filter(Boolean) : [],
+    price: num(x.consumerPrice), mrp: num(x.strikeOffPrice), fasting: !!Number(x.isFastingRequired || 0),
+    tat: x.labTatString || x.appTatInformation?.tat_string || null, labTat: num(x.labTat),
+    params: (x.parameters || []).map((y) => (typeof y === "string" ? y : y?.name)).filter(Boolean),
+  });
+  function liveTests(json) {
+    const seen = new Set();
+    return (Array.isArray(json?.tests) ? json.tests : []).filter((x) => {
+      const k = String(x.id ?? x.orangeTestId ?? x.testName);
+      if (!x.testName || seen.has(k) || x.status === 0 || /inactive/i.test(String(x.status ?? ""))) return false;
+      seen.add(k); return true;
+    }).map(slimTest);
   }
   function slimLive(json) {
     const raw = [];
@@ -78,7 +106,7 @@ const FALLBACK_CITIES = [
         id: x.id ?? x.orangeTestId ?? x.testName, name: x.testName || x.name || "",
         alias: Array.isArray(x.testAlias) ? x.testAlias.filter(Boolean) : [],
         price: num(x.consumerPrice), mrp: num(x.strikeOffPrice), fasting: !!Number(x.isFastingRequired || 0),
-        tat: x.labTatString || x.appTatInformation?.tat_string || null,
+        tat: x.labTatString || x.appTatInformation?.tat_string || null, labTat: num(x.labTat),
         params: (x.parameters || []).map((y) => (typeof y === "string" ? y : y?.name)).filter(Boolean),
       }));
       const tat = p.labTatString || p.appTatInformation?.tat_string || null;
@@ -86,7 +114,7 @@ const FALLBACK_CITIES = [
         id: p.id ?? p.orangePackageId, name: p.packageName || p.name, price: num(p.consumerPrice), mrp: num(p.totalTestsPrice),
         params: num(p.numberOfParameters) ?? t.reduce((s, x) => s + x.params.length, 0),
         fasting: !!Number(p.isFastingRequired || 0), gender: p.genderDescription || null,
-        tat, tatHours: tatHours(tat),
+        tat, labTat: num(p.labTat),
         samples: Array.isArray(p.collectableSample) ? p.collectableSample : [], tests: t,
       };
     });
@@ -94,9 +122,22 @@ const FALLBACK_CITIES = [
 
   const testKey = (t) => (t.id != null && t.id !== "" ? "id:" + t.id : "n:" + norm(t.name));
 
-  function buildIndex() {
+  function buildIndex(standalone) {
     tests = new Map();
     params = new Map();
+    // Standalone catalogue first: its price is the real "book it alone" price.
+    for (const t of standalone || []) {
+      const key = testKey(t);
+      if (tests.has(key)) continue;
+      tests.set(key, { key, name: t.name, alias: t.alias || [], params: t.params || [], price: t.price, mrp: t.mrp, fasting: t.fasting, tat: t.tat, labTat: t.labTat, pkgCount: 0, standalone: true });
+      for (const pr of t.params || []) {
+        const n = norm(pr);
+        if (!n) continue;
+        let pe = params.get(n);
+        if (!pe) params.set(n, (pe = { name: pr, testKeys: new Set() }));
+        pe.testKeys.add(key);
+      }
+    }
     for (const p of packages) {
       p.testKeys = new Set();
       p.paramSet = new Set();
@@ -106,11 +147,11 @@ const FALLBACK_CITIES = [
         p.testKeys.add(key);
         let entry = tests.get(key);
         if (!entry) {
-          entry = { key, name: t.name, alias: t.alias || [], params: t.params || [], price: t.price, tat: t.tat, pkgCount: 0 };
+          entry = { key, name: t.name, alias: t.alias || [], params: t.params || [], price: t.price, mrp: t.mrp, fasting: t.fasting, tat: t.tat, labTat: t.labTat, pkgCount: 0 };
           tests.set(key, entry);
         }
         entry.pkgCount++;
-        if (t.price != null && (entry.price == null || t.price < entry.price)) entry.price = t.price;
+        if (!entry.standalone && t.price != null && (entry.price == null || t.price < entry.price)) entry.price = t.price;
         for (const pr of t.params || []) {
           const n = norm(pr);
           if (!n) continue;
@@ -166,7 +207,7 @@ const FALLBACK_CITIES = [
     const out = [];
     for (const t of tests.values()) {
       const s = Math.max(score(t.name, q, words), ...t.alias.map((a) => score(a, q, words) - 5));
-      if (s > 0 && !chosen.has("test" + t.key)) out.push({ type: "test", key: t.key, name: t.name, s: s + Math.min(t.pkgCount, 10) / 10, meta: `in ${plural(t.pkgCount, "package")}` });
+      if (s > 0 && !chosen.has("test" + t.key)) out.push({ type: "test", key: t.key, name: t.name, s: s + Math.min(t.pkgCount, 10) / 10, meta: t.pkgCount ? `in ${plural(t.pkgCount, "package")}` : `individual · ${rupee(t.price)}` });
     }
     for (const [k, pe] of params) {
       const s = score(pe.name, q, words);
@@ -228,7 +269,7 @@ const FALLBACK_CITIES = [
     const cheapest = byPrice[0];
     add("Lowest price", selected.length ? "Cheapest package that covers everything you picked." : "The most affordable package.", cheapest);
     if (byValue[0] && perParam(byValue[0]) !== Infinity) add("Best value", `Only ${rupee(perParam(byValue[0]))} per parameter.`, byValue[0]);
-    if (byTat[0]) add("Fastest report", `Reports in ${byTat[0].tat}.`, byTat[0]);
+    if (byTat[0]) add("Fastest report", `Report ${tatText(byTat[0])}.`, byTat[0]);
     // Upgrade: the package with the most parameters for at most 50% more than the cheapest.
     if (cheapest?.price) {
       const up = byParams.find((p) => p.id !== cheapest.id && p.price <= cheapest.price * 1.5 && (p.params || 0) > (cheapest.params || 0));
@@ -247,7 +288,7 @@ const FALLBACK_CITIES = [
         <button class="pick" data-jump="${esc(p.id)}">
           <span class="pick-label">${esc(label)}</span>
           <span class="pick-name">${esc(p.name)}</span>
-          <span class="pick-price">${rupee(p.price)} <span class="pick-tat">· report in ${esc(tatLabel(p))}</span></span>
+          <span class="pick-price">${rupee(p.price)} <span class="pick-tat">· report ${esc(tatText(p))}</span></span>
           <span class="pick-why">${esc(why)}</span>
         </button>`).join("")}</div>`;
     els.picks.hidden = false;
@@ -258,6 +299,35 @@ const FALLBACK_CITIES = [
     els.chips.innerHTML = selected.map((s, i) =>
       `<span class="chip ${s.type === "param" ? "param" : ""}">${esc(s.name)}<button class="x" data-rm="${i}" aria-label="Remove ${esc(s.name)}">×</button></span>`
     ).join("") + (selected.length > 1 ? `<button class="clear" data-clear>Clear all</button>` : "");
+  }
+
+  function addOnNote(p, hits) {
+    const missing = hits.filter((h) => !h.ok).map((h) => individualCost(h.s));
+    if (!missing.length || missing.some((v) => v == null)) return "";
+    const add = missing.reduce((a, b) => a + b, 0);
+    return `<span class="addon">+ ${rupee(add)} for the missing test${missing.length === 1 ? "" : "s"} = <b>${rupee((p.price ?? 0) + add)}</b> total</span>`;
+  }
+
+  // Card for a test booked on its own.
+  function singleHtml(sel) {
+    const t = tests.get(sel.key);
+    if (!t) return "";
+    const off = t.mrp && t.price && t.mrp > t.price ? Math.round((1 - t.price / t.mrp) * 100) : 0;
+    return `<article class="card single">
+      <div class="card-head">
+        <div>
+          <div class="badges"><span class="badge single">Individual test</span>${t.pkgCount ? `<span class="badge">In ${plural(t.pkgCount, "package")}</span>` : `<span class="badge partial">Not in any package</span>`}</div>
+          <h3>${esc(t.name)}</h3>
+          <div class="tat"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Report <b>${esc(tatText(t))}</b></div>
+          <div class="facts"><span>${plural(t.params.length, "parameter")}</span>${t.fasting ? "<span>Fasting required</span>" : "<span>No fasting</span>"}${t.alias?.length ? `<span>Also called ${esc(t.alias.join(", ").replace(/\|/g, ", ").replace(/,\s*,/g, ",").replace(/,\s*$/, ""))}</span>` : ""}</div>
+        </div>
+        <div class="price">
+          <div class="now">${rupee(t.price)}</div>
+          ${off ? `<div><span class="mrp">${rupee(t.mrp)}</span><span class="off">${off}% off</span></div>` : ""}
+        </div>
+      </div>
+      ${t.params.length ? `<div class="detail single-params"><ul class="params">${t.params.map((pr) => `<li>${esc(pr)}</li>`).join("")}</ul></div>` : ""}
+    </article>`;
   }
 
   function cardHtml(p, ctx) {
@@ -286,7 +356,7 @@ const FALLBACK_CITIES = [
 
     const testsHtml = p.tests.map((t) => {
       const isHit = hitTestKeys.has(t.key);
-      const meta = [plural(t.params.length, "param"), t.tat ? `report in ${esc(t.tat)}` : "", t.price ? rupee(t.price) + " alone" : ""].filter(Boolean).join(" · ");
+      const meta = [plural(t.params.length, "param"), t.tat ? `report ${esc(tatText(t))}` : "", t.price ? rupee(t.price) + " alone" : ""].filter(Boolean).join(" · ");
       return `<div class="test ${isHit ? "hit" : ""}"><div class="test-head"><span class="tn">${esc(t.name)}</span><span class="tp">${meta}</span></div>${t.params.length ? `<ul class="params">${t.params.map((pr) => `<li class="${isHit || hitParams.has(norm(pr)) ? "hit" : ""}">${esc(pr)}</li>`).join("")}</ul>` : ""}</div>`;
     }).join("");
 
@@ -296,7 +366,7 @@ const FALLBACK_CITIES = [
         <div>
           ${badges.length ? `<div class="badges">${badges.join("")}</div>` : ""}
           <h3>${esc(p.name)}</h3>
-          <div class="tat"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Report in <b>${esc(tatLabel(p))}</b></div>
+          <div class="tat"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Report <b>${esc(tatText(p))}</b></div>
           <div class="facts">${facts}</div>
         </div>
         <div class="price">
@@ -305,7 +375,7 @@ const FALLBACK_CITIES = [
           <label class="cmp-check"><input type="checkbox" data-cmp="${esc(p.id)}" ${inCmp ? "checked" : ""}> Compare</label>
         </div>
       </div>
-      ${selected.length ? `<div class="matched">${hits.map((h) => `<span class="mt ${h.ok ? "" : "miss"}">${h.ok ? "✓" : "✕"} ${esc(h.s.name)}</span>`).join("")}</div>` : ""}
+      ${selected.length ? `<div class="matched">${hits.map((h) => `<span class="mt ${h.ok ? "" : "miss"}">${h.ok ? "✓" : "✕"} ${esc(h.s.name)}</span>`).join("")}${addOnNote(p, hits)}</div>` : ""}
       <button class="toggle" data-toggle aria-expanded="false">View tests and parameters</button>
       <div class="detail">${testsHtml}</div>
     </article>`;
@@ -332,12 +402,27 @@ const FALLBACK_CITIES = [
         ctx.bestId = best.id;
         const extra = best.tests.length - selected.length;
         if (indivTotal != null && indivTotal < best.price) {
-          html = `<h2>Booking ${many ? "these tests" : "this test"} on ${many ? "their" : "its"} own is cheaper: ${rupee(indivTotal)}</h2><p>The cheapest package with ${many ? "all of them" : "it"} is <b>${esc(best.name)}</b> at <b>${rupee(best.price)}</b> (report in ${esc(tatLabel(best))}), which adds ${extra > 0 ? plural(extra, "more test") : "more parameters"} for ${rupee(best.price - indivTotal)} extra.</p>`;
+          html = `<h2>Booking ${many ? "these tests" : "this test"} on ${many ? "their" : "its"} own is cheaper: ${rupee(indivTotal)}</h2><p>The cheapest package with ${many ? "all of them" : "it"} is <b>${esc(best.name)}</b> at <b>${rupee(best.price)}</b> (report ${esc(tatText(best))}), which adds ${extra > 0 ? plural(extra, "more test") : "more parameters"} for ${rupee(best.price - indivTotal)} extra.</p>`;
         } else {
-          html = `<h2>Best option: ${esc(best.name)} at ${rupee(best.price)}</h2><p>${indivTotal != null ? `Booking ${many ? "these tests" : "this test"} on ${many ? "their" : "its"} own costs <b>${rupee(indivTotal)}</b>. ` : ""}This package covers ${many ? "all of them" : "it"}${extra > 0 ? ` plus ${plural(extra, "more test")}` : ""}, with ${best.params || "many"} parameters and the report in ${esc(tatLabel(best))}.</p>`;
+          html = `<h2>Best option: ${esc(best.name)} at ${rupee(best.price)}</h2><p>${indivTotal != null ? `Booking ${many ? "these tests" : "this test"} on ${many ? "their" : "its"} own costs <b>${rupee(indivTotal)}</b>. ` : ""}This package covers ${many ? "all of them" : "it"}${extra > 0 ? ` plus ${plural(extra, "more test")}` : ""}, with ${best.params || "many"} parameters and the report ${esc(tatText(best))}.</p>`;
         }
       } else if (list.length) {
-        html = `<h2>No single package covers all ${selected.length} selections</h2><p>The packages below cover some of them.${indivTotal != null ? ` Booking all on their own costs <b>${rupee(indivTotal)}</b>.` : ""}</p>`;
+        // Cheapest mix: one package plus the tests it is missing, booked individually.
+        const combos = list.map((x) => {
+          const missing = selected.filter((s) => !covers(x.p, s));
+          const add = missing.map(individualCost);
+          return { p: x.p, missing, total: add.every((v) => v != null) ? (x.p.price ?? 0) + add.reduce((a, b) => a + b, 0) : null };
+        }).filter((c) => c.total != null).sort((a, b) => a.total - b.total);
+        const c = combos[0];
+        if (c && (indivTotal == null || c.total < indivTotal)) {
+          ctx.bestId = c.p.id;
+          html = `<h2>Best combination: ${rupee(c.total)}</h2><p>No single package covers all ${selected.length}. Book <b>${esc(c.p.name)}</b> (${rupee(c.p.price)}) and add <b>${c.missing.map((m) => esc(m.name)).join(", ")}</b> as individual test${c.missing.length === 1 ? "" : "s"}.${indivTotal != null ? ` Booking everything individually costs ${rupee(indivTotal)}.` : ""}</p>`;
+        } else {
+          html = `<h2>No single package covers all ${selected.length} selections</h2><p>${indivTotal != null ? `Booking them as individual tests is cheapest at <b>${rupee(indivTotal)}</b>. ` : ""}The packages below cover some of them.</p>`;
+        }
+      } else {
+        const names = selected.map((s) => esc(s.name)).join(", ");
+        html = `<h2>No package includes ${names}</h2><p>${indivTotal != null ? `Book ${selected.length > 1 ? "them as individual tests" : "it as an individual test"} for <b>${rupee(indivTotal)}</b>. See the details below.` : "Try another test."}</p>`;
       }
       if (html) { els.summary.innerHTML = html; els.summary.hidden = false; }
     }
@@ -357,11 +442,28 @@ const FALLBACK_CITIES = [
     });
 
     els.toolbar.hidden = false;
+    const allSingles = [...tests.values()].filter((t) => t.standalone || t.price != null);
+    els.tabs.innerHTML = `<button class="tab ${view === "pkg" ? "on" : ""}" data-view="pkg">Packages (${packages.length})</button><button class="tab ${view === "test" ? "on" : ""}" data-view="test">Individual tests (${allSingles.length})</button>`;
+    if (view === "test") {
+      const chosen = selected.filter((s) => s.type === "test").map((s) => tests.get(s.key)).filter(Boolean);
+      const viaParam = selected.filter((s) => s.type === "param").flatMap((s) => [...(params.get(s.key)?.testKeys || [])].map((k) => tests.get(k)));
+      let ts = selected.length ? [...new Set([...chosen, ...viaParam])] : allSingles;
+      const tp = (t) => t.price ?? 1e12, tt = (t) => tatOf(t) ?? 1e9;
+      ts.sort((a, b) => sort === "tat" ? tt(a) - tt(b) || tp(a) - tp(b) : sort === "params" ? b.params.length - a.params.length : sort === "match" ? a.name.localeCompare(b.name) : tp(a) - tp(b));
+      els.count.textContent = selected.length ? `${plural(ts.length, "individual test")} for your selection` : `All ${ts.length} individual tests`;
+      els.results.innerHTML = ts.slice(0, testLimit).map((t) => singleHtml({ key: t.key })).join("") +
+        (ts.length > testLimit ? `<button class="btn more" data-more>Show more (${ts.length - testLimit} left)</button>` : "");
+      els.status.textContent = ts.length ? "" : "No individual tests found.";
+      renderCompareBar();
+      saveHash();
+      return;
+    }
     els.count.textContent = selected.length
       ? `${plural(list.length, "package")} include${list.length === 1 ? "s" : ""} ${selected.length > 1 ? "your selections" : selected[0].name}`
       : `All ${list.length} packages`;
-    els.results.innerHTML = list.map((x) => cardHtml(x.p, ctx)).join("");
-    els.status.textContent = list.length ? "" : (packages.length ? "No package includes this. Try another test." : `No packages are available in ${cities.find((c) => c.code === city)?.name || "this city"} yet.`);
+    const singles = selected.filter((s) => s.type === "test").map(singleHtml).join("");
+    els.results.innerHTML = (singles ? `<h2 class="sec">Individual test${selected.filter((s) => s.type === "test").length === 1 ? "" : "s"}</h2>${singles}${list.length ? `<h2 class="sec">Packages</h2>` : ""}` : "") + list.map((x) => cardHtml(x.p, ctx)).join("");
+    els.status.textContent = list.length || singles ? "" : (packages.length ? "No package includes this. Try another test." : `No packages are available in ${cities.find((c) => c.code === city)?.name || "this city"} yet.`);
     renderCompareBar();
     saveHash();
   }
@@ -476,10 +578,10 @@ const FALLBACK_CITIES = [
     renderCompareBar();
     els.status.textContent = "Loading packages…";
 
-    const start = (list, label) => {
+    const start = (list, label, standalone) => {
       if (token !== loadToken) return;
       packages = list.filter((p) => p.tests?.length);
-      buildIndex();
+      buildIndex(standalone);
       els.updated.textContent = `${label} · ${plural(packages.length, "package")} · ${plural(tests.size, "test")}`;
       if (pendingHash) { applyHash(pendingHash); pendingHash = ""; }
       // Keep the same tests when switching city, where they exist there.
@@ -498,13 +600,13 @@ const FALLBACK_CITIES = [
       .then((json) => {
         const list = slimLive(json);
         if (!list.length) throw new Error("no packages in live response");
-        start(list, `Live from Orange Health API, ${fmt(Date.now())}`);
+        start(list, `Live from Orange Health API, ${fmt(Date.now())}`, liveTests(json));
       })
       .catch((liveErr) => {
         if (token !== loadToken) return;
         console.warn("Live API unavailable, using saved snapshot:", liveErr.message);
         return getJson(`data/packages-${code}.json`, 15000)
-          .then((data) => start(data.packages || [], `Saved from Orange Health API ${data.updatedAt ? fmt(data.updatedAt) : ""}`))
+          .then((data) => start(data.packages || [], `Saved from Orange Health API ${data.updatedAt ? fmt(data.updatedAt) : ""}`, data.tests || []))
           .catch(() => start([], "No data for this city"));
       })
       .catch((err) => {
@@ -528,6 +630,10 @@ const FALLBACK_CITIES = [
   });
   els.city.addEventListener("change", () => loadCity(els.city.value, true));
   els.sort.addEventListener("change", render);
+  els.tabs.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-view]");
+    if (b && b.dataset.view !== view) { view = b.dataset.view; testLimit = 60; render(); }
+  });
 
   document.addEventListener("change", (e) => {
     const cb = e.target.closest("[data-cmp]");
@@ -550,6 +656,7 @@ const FALLBACK_CITIES = [
     if (un) { compare = compare.filter((x) => x !== un.dataset.uncmp); syncChecks(); renderCompareBar(); return; }
     if (t.closest("[data-cmpclear]")) { compare = []; syncChecks(); renderCompareBar(); return; }
     if (t.closest("[data-cmpopen]")) { openCompare(); return; }
+    if (t.closest("[data-more]")) { testLimit += 100; render(); return; }
     if (t.closest("[data-cmpclose]") || t === els.cmpModal) { closeCompare(); return; }
     const jump = t.closest("[data-jump]");
     if (jump) {

@@ -17,18 +17,6 @@ const CITIES = [
 ];
 const ONLY = process.env.CITY_CODE ? process.env.CITY_CODE.split(",") : null;
 
-function parseTatHours(s) {
-  if (!s) return null;
-  const t = String(s).toLowerCase();
-  if (/same\s*day/.test(t)) return 12;
-  if (/next\s*day/.test(t)) return 24;
-  const m = t.match(/(\d+(?:\.\d+)?)\s*(min|minute|hr|hour|h\b|day|d\b|week)/);
-  if (!m) return null;
-  const n = Number(m[1]);
-  const u = m[2];
-  return u.startsWith("min") ? n / 60 : u.startsWith("d") ? n * 24 : u.startsWith("w") ? n * 168 : n;
-}
-
 function collectPackages(node, out) {
   if (Array.isArray(node)) { for (const n of node) collectPackages(n, out); return; }
   if (node && typeof node === "object") {
@@ -48,6 +36,7 @@ function slimTest(t) {
     mrp: num(t.strikeOffPrice),
     fasting: !!Number(t.isFastingRequired || 0),
     tat: t.labTatString || t.appTatInformation?.tat_string || null,
+    labTat: num(t.labTat),
     params: (t.parameters || []).map((p) => (typeof p === "string" ? p : p?.name)).filter(Boolean),
   };
 }
@@ -64,7 +53,7 @@ function slimPackage(p) {
     fasting: !!Number(p.isFastingRequired || 0),
     gender: p.genderDescription || null,
     tat: p.labTatString || p.appTatInformation?.tat_string || null,
-    tatHours: parseTatHours(p.labTatString || p.appTatInformation?.tat_string),
+    labTat: num(p.labTat),
     samples: Array.isArray(p.collectableSample) ? p.collectableSample : [],
     status: p.status,
     camp: !!p.isCampSpecific,
@@ -87,8 +76,11 @@ async function fetchQuery(city, q) {
   return null;
 }
 
+const isLive = (x) => !(x.status === 0 || x.status === "0" || /inactive/i.test(String(x.status ?? "")));
+
 async function fetchCity(city) {
   const byId = new Map();
+  const testsById = new Map();
   for (const q of QUERIES) {
     const json = await fetchQuery(city, q);
     if (!json) continue;
@@ -98,10 +90,17 @@ async function fetchCity(city) {
       const key = String(p.id ?? p.orangePackageId ?? p.packageName);
       if (!byId.has(key)) byId.set(key, p);
     }
+    // Standalone tests (json.tests): every test that can be booked on its own,
+    // including ones that are not part of any package.
+    for (const t of Array.isArray(json.tests) ? json.tests : []) {
+      const key = String(t.id ?? t.orangeTestId ?? t.testName);
+      if (t.testName && isLive(t) && !testsById.has(key)) testsById.set(key, t);
+    }
   }
-  return [...byId.values()]
-    .map(slimPackage)
-    .filter((p) => p.name && p.tests.length && !p.camp && !(p.status === 0 || p.status === "0" || /inactive/i.test(String(p.status ?? ""))));
+  return {
+    packages: [...byId.values()].map(slimPackage).filter((p) => p.name && p.tests.length && !p.camp && isLive(p)),
+    tests: [...testsById.values()].map(slimTest),
+  };
 }
 
 await mkdir("data", { recursive: true });
@@ -111,13 +110,13 @@ const wanted = ONLY ? CITIES.filter((c) => c.codes.some((k) => ONLY.includes(k))
 for (const { name, codes } of wanted) {
   let found = null;
   for (const code of codes) {
-    const packages = await fetchCity(code);
-    console.log(`city ${name} code ${code}: ${packages.length} packages`);
-    if (packages.length) { found = { code, packages }; break; }
+    const { packages, tests } = await fetchCity(code);
+    console.log(`city ${name} code ${code}: ${packages.length} packages, ${tests.length} tests`);
+    if (packages.length) { found = { code, packages, tests }; break; }
   }
   if (!found) { cities.push({ code: codes[0], name, count: 0 }); continue; }
   cities.push({ code: found.code, name, count: found.packages.length });
-  await writeFile(`data/packages-${found.code}.json`, JSON.stringify({ city: found.code, cityName: name, updatedAt, packages: found.packages }));
+  await writeFile(`data/packages-${found.code}.json`, JSON.stringify({ city: found.code, cityName: name, updatedAt, packages: found.packages, tests: found.tests }));
 }
 
 if (!cities.some((c) => c.count)) {

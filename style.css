@@ -161,3 +161,15 @@ body.modal-open { overflow: hidden; }
   .cmp-table th, .cmp-table td { padding: 8px 10px; }
   .brand { font-size: 15px; }
 }
+
+/* individual tests */
+.sec { font-size: 15px; margin: 6px 0 -2px; color: var(--ink); }
+.card.single { border-color: #c9d6f5; }
+.badge.single { background: #eef4ff; color: #23408a; }
+.single-params { display: block; border-top: 1px solid var(--line); padding-top: 12px; }
+.addon { font-size: 12px; color: #45455a; background: var(--bg); border-radius: 6px; padding: 3px 8px; }
+.tabs { display: flex; gap: 6px; margin-top: 18px; border-bottom: 1px solid var(--line); }
+.tabs:empty { display: none; }
+.tab { background: none; border: 0; border-bottom: 2.5px solid transparent; padding: 10px 12px; font-weight: 600; color: var(--muted); margin-bottom: -1px; }
+.tab.on { color: var(--brand-dark); border-bottom-color: var(--brand); }
+.btn.more { justify-self: center; margin: 6px auto; }

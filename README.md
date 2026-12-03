@@ -3,6 +3,8 @@
 Search a lab test (or a single parameter like TSH) and see every Orange Health package in your city that includes it, with price, discount, report TAT and the full list of tests and parameters.
 
 Features:
+- **Individual tests**: all tests the API lists (563 in Delhi), including ones not in any package such as Procalcitonin, with price, report time and parameters. Browse them in the Individual tests tab.
+- **Best combination**: when no package covers everything, it finds the cheapest package plus the missing tests booked individually.
 - **City dropdown**: every city the API returns packages for. The choice is remembered.
 - **Package suggestions**: lowest price, best value (₹ per parameter), fastest report, worth-the-upgrade and most comprehensive, filtered to packages that cover your selected tests.
 - **Report TAT** on every package and test, plus a "Fastest report" sort.
