@@ -405,7 +405,9 @@
       $("plan").innerHTML = `<p class="eyebrow">Best plan</p><h3>Add a test to start</h3><p>You'll see every package that contains it, plus the cheapest way to cover all the tests you add: one package, a package plus add-on tests, or the tests on their own.</p>`;
       return;
     }
-    const plans = pool.map(planFor).filter(Boolean).sort((a, b) => a.total - b.total || (a.h ?? 1e9) - (b.h ?? 1e9));
+    // Kids' packages are age-restricted, so leave them out of the best plan
+    // unless the user picked one.
+    const plans = pool.filter((p) => !isKids(p) || String(p.id) === String(S.onlyPkg)).map(planFor).filter(Boolean).sort((a, b) => a.total - b.total || (a.h ?? 1e9) - (b.h ?? 1e9));
     const solo = soloPlan();
     const best = plans[0];
     const fullOnly = plans.filter((x) => !x.missing.length);
@@ -419,7 +421,7 @@
         ${solo && solo.total > best.total ? `<span class="save">Saves ${rupee(solo.total - best.total)} vs booking ${many ? "the tests" : "it"} individually (${rupee(solo.total)})</span>` : ""}
         <ul class="plan-lines">${lines.join("")}<li><span>Report time</span><b>${esc(hLabel(best.h) || "Not listed")}</b></li></ul>
         <p class="plan-note">${best.missing.length ? "No single package covers everything, so the missing tests are added on." : `This package covers ${many ? "all of them" : "it"}, plus ${plural(Math.max(0, best.p.tests.length - sel.filter((s) => s.type === "test").length), "other test")}.`}</p>
-        <button class="btn ghost" data-jump="${esc(best.p.id)}">View package</button>${alt}`;
+        <button class="btn ghost" data-jump="${esc(best.p.id)}">View package</button>${alt}<p class="plan-note" style="margin-top:10px">Kids' packages are left out of the best plan.</p>`;
     } else if (solo) {
       $("plan").innerHTML = `<p class="eyebrow">Best plan for ${many ? plural(sel.length, "test") : esc(sel[0].name)}</p>
         <div class="plan-total">${rupee(solo.total)}</div>
