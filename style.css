@@ -462,3 +462,15 @@ html[data-theme="orange"] .tag.tests { background: #e3f6ef; color: #0e8f6a; }
 .alarm .alarm-h { font-weight: 800; color: #c62828; font-size: 15px; }
 .alarm .linkbtn { color: #c62828; font-weight: 700; }
 @keyframes alarmPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(229,72,77,0); } 50% { box-shadow: 0 0 0 6px rgba(229,72,77,.18); } }
+
+/* Cart: delete buttons and package suggestions */
+.cart-lines li { align-items: center; }
+.cart-lines li span { flex: 1; }
+.cart-lines .del { background: none; border: 0; cursor: pointer; font-size: 15px; padding: 2px 4px 2px 10px; opacity: .65; line-height: 1; }
+.cart-lines .del:hover { opacity: 1; transform: scale(1.12); }
+#cartSugg { margin-top: 22px; }
+.sugg-note { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.sugg-diff { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 2px; text-align: right; }
+.sugg-diff.good { color: #17a578; }
+.ov-more summary { cursor: pointer; font-weight: 700; font-size: 14px; padding: 6px 0; }
+.ov-more summary:hover { color: var(--c1, #f26d00); }

@@ -640,7 +640,7 @@
       <div class="overlap">
         ${removable.length ? `<div class="alarm" role="alert"><p class="alarm-h">⚠️ Overlapping tests</p>${removable.map((r) => `<p><b>${esc(r.it.name)}</b> is already included in <b>${esc(r.by.name)}</b>. Remove it to save ${rupee(r.it.price)}. <button class="linkbtn" data-cart="t:${esc(r.it.c.id)}">Remove</button></p>`).join("")}</div>` : ""}
         ${dupTests.length ? `<p class="ov-h">${plural(dupTests.length, "test")} appear${dupTests.length === 1 ? "s" : ""} more than once</p><ul class="ov-list">${dupTests.map((x) => `<li><span class="ov-name">${esc(x.t.name)}</span><span class="ov-in">in ${names(x.at)}</span></li>`).join("")}</ul>` : ""}
-        ${dupParams.length ? `<p class="ov-h">${plural(dupParams.length, "parameter")} repeated across different tests</p><ul class="ov-list">${dupParams.map((x) => `<li><span class="ov-name">${esc(x.name)}</span><span class="ov-in">in ${names(x.at)}</span></li>`).join("")}</ul>` : ""}
+        ${dupParams.length ? `<details class="ov-more"><summary>${plural(dupParams.length, "parameter")} repeated across different tests</summary><ul class="ov-list">${dupParams.map((x) => `<li><span class="ov-name">${esc(x.name)}</span><span class="ov-in">in ${names(x.at)}</span></li>`).join("")}</ul></details>` : ""}
       </div>` : `<div class="empty ok">✓ No overlap. Every test in your cart appears only once.</div>`);
 
     // Calculator panel.
@@ -651,14 +651,36 @@
     const need = new Map();
     items.forEach((it) => it.tests.forEach((t) => need.set(t.key, t)));
     const better = items.length > 1 ? S.packages.filter((p) => !isKids(p) && p.price != null && p.price < total && [...need.keys()].every((k) => coverage(p, { type: "test", key: k }) === "full")).sort((a, b) => a.price - b.price)[0] : null;
+    // Package suggestions: packages that cover the most of the cart, priced with add-on tests for the rest.
+    const needKeys = [...need.keys()];
+    const sugg = items.length ? S.packages.filter((p) => !isKids(p) && p.price != null && !S.cart.some((c) => c.k === "p" && String(c.id) === String(p.id))).map((p) => {
+      const covered = needKeys.filter((k) => coverage(p, { type: "test", key: k }) === "full");
+      if (!covered.length) return null;
+      const missing = needKeys.filter((k) => !covered.includes(k));
+      const addOn = missing.reduce((a, k) => a + (soloCost({ type: "test", key: k }) ?? 1e9), 0);
+      return { p, covered, missing, planTotal: p.price + addOn, extra: Math.max(0, p.tests.length - covered.length) };
+    }).filter((x) => x && x.planTotal < 1e8).sort((a, b) => a.missing.length - b.missing.length || a.planTotal - b.planTotal).slice(0, 4).sort((a, b) => a.planTotal - b.planTotal) : [];
+    $("cartSugg").innerHTML = !sugg.length ? "" : `<h2 class="sec">Suggested packages</h2><div class="list">${sugg.map((x) => {
+      const diff = x.planTotal - total;
+      return `<article class="card sugg-card">
+        <div class="card-top">
+          <div>
+            <h3>${esc(x.p.name)}</h3>
+            <div class="tags"><span class="tag tests">Covers ${x.covered.length} of ${needKeys.length} tests</span>${x.extra ? `<span class="tag params">+ ${plural(x.extra, "extra test")}</span>` : ""}${tatTag(x.p)}</div>
+            ${x.missing.length ? `<p class="sugg-note">Add individually: ${x.missing.map((k) => esc(S.tests.get(k)?.name || k)).join(", ")}</p>` : `<p class="sugg-note">Covers everything in your cart.</p>`}
+          </div>
+          <div class="price"><span class="now">${rupee(x.planTotal)}</span><span class="sugg-diff ${diff < 0 ? "good" : ""}">${diff < 0 ? `Save ${rupee(-diff)}` : diff === 0 ? "Same price" : `${rupee(diff)} more`}</span></div>
+        </div>
+        <div class="actions"><button class="btn ${diff <= 0 ? "" : "ghost"}" data-cartplan="${esc(x.p.id)}">Use this package</button><button class="linkbtn" data-jump="${esc(x.p.id)}">View package</button></div>
+      </article>`;
+    }).join("")}</div>`;
     $("cartTotal").innerHTML = `<p class="eyebrow">Cart total</p>
       <div class="plan-total">${rupee(total)}</div>
       ${mrp > total ? `<span class="save">You save ${rupee(mrp - total)} on MRP ${rupee(mrp)}</span>` : ""}
-      <ul class="plan-lines">${items.map((it) => `<li><span>${esc(it.name)}</span><b>${rupee(it.price)}</b></li>`).join("") || `<li><span>No items yet</span><b>₹0</b></li>`}
+      <ul class="plan-lines cart-lines">${items.map((it) => `<li><span>${esc(it.name)}</span><b>${rupee(it.price)}</b><button class="del" data-cart="${it.c.k}:${esc(it.c.id)}" title="Remove ${esc(it.name)}" aria-label="Remove ${esc(it.name)}">🗑</button></li>`).join("") || `<li><span>No items yet</span><b>₹0</b></li>`}
         ${items.length ? `<li><span>Unique tests</span><b>${need.size}</b></li><li><span>Report time</span><b>${esc(hLabel(hs.length ? Math.max(...hs) : null) || "–")}</b></li>` : ""}</ul>
       ${removable.length ? `<p class="plan-note">💡 Remove ${removable.map((r) => `<b>${esc(r.it.name)}</b>`).join(", ")} to save ${rupee(removable.reduce((a, r) => a + (r.it.price || 0), 0))}. ${removable.length === 1 ? "It is" : "They are"} already covered by other items in your cart.</p>` : ""}
       ${dupTests.length ? `<p class="plan-note">⚠️ ${plural(dupTests.length, "test")} counted more than once (about ${rupee(dupValue)} at individual prices).</p>` : ""}
-      ${better ? `<div class="alt">💡 <b>${esc(better.name)}</b> covers everything in your cart for <b>${rupee(better.price)}</b>, saving ${rupee(total - better.price)}. <button class="btn ghost" data-cartswap="${esc(better.id)}">Use this package instead</button></div>` : ""}
       ${items.length ? `<div class="actions"><button class="linkbtn" data-cartclear>Empty cart</button></div>` : ""}`;
   }
 
@@ -800,6 +822,15 @@
     else if ((el = on("[data-cmp]"))) toggleCompare(el.dataset.cmp);
     else if ((el = on("[data-cart]"))) { const [k, ...rest] = el.dataset.cart.split(":"); toggleCart(k, rest.join(":")); }
     else if (on("[data-cartclear]")) { S.cart = []; store.set("po-cart", []); render(); }
+    else if ((el = on("[data-cartplan]"))) {
+      const p = pkgById(el.dataset.cartplan);
+      if (p) {
+        const keys = new Set(); cartItems().forEach((it) => it.tests.forEach((t) => keys.add(t.key)));
+        const missing = [...keys].filter((k) => coverage(p, { type: "test", key: k }) !== "full");
+        S.cart = [{ k: "p", id: String(p.id) }, ...missing.map((k) => ({ k: "t", id: k }))];
+        store.set("po-cart", S.cart); toast(`Cart updated: ${p.name}${missing.length ? ` + ${plural(missing.length, "test")}` : ""}`); render();
+      }
+    }
     else if ((el = on("[data-cartswap]"))) { S.cart = [{ k: "p", id: el.dataset.cartswap }]; store.set("po-cart", S.cart); toast("Cart replaced with one package"); render(); }
     else if (on("[data-cmpclear]")) { S.compare = []; store.set("po-compare", []); render(); }
     else if ((el = on("[data-open]"))) { const id = el.dataset.open; S.open.has(id) ? S.open.delete(id) : S.open.add(id); render(); }
