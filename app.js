@@ -56,14 +56,38 @@
   const isMale = (p) => /^male$|^men$/i.test(p.gender || "") || /\bmen\b|\bman\b|\bmale\b|men's/i.test(p.name);
   const isFemale = (p) => /^female$|^women$/i.test(p.gender || "") || /\bwomen\b|\bwoman\b|\bfemale\b|women's/i.test(p.name);
 
+  // ---------- patient slots ----------
+  // Agents handle three chats at once. Each slot keeps its own contact number, city,
+  // cart and Smart Plan tests. Kept only in this browser (localStorage), never sent anywhere,
+  // and wiped by Clear or after 12 hours without changes.
+  const SLOT_N = 3, SLOT_TTL = 12 * 36e5;
+  const blankSlot = (city) => ({ phone: "", city: city || "del", cart: [], selected: [], onlyPkg: null, reply: "", n: 0, total: 0, src: "", sig: "", at: 0 });
+  function loadSlots() {
+    let s = store.get("po-slots", null);
+    if (!Array.isArray(s) || s.length !== SLOT_N) {
+      s = Array.from({ length: SLOT_N }, () => blankSlot(store.get("po-city", "del")));
+      s[0].cart = store.get("po-cart", []); // carry over the old single cart
+    }
+    try { localStorage.removeItem("po-cart"); } catch {}
+    const now = Date.now();
+    return s.map((x) => {
+      const b = { ...blankSlot(), ...x };
+      if (!CITIES.some((c) => c.code === b.city)) b.city = "del";
+      return b.at && now - b.at > SLOT_TTL ? blankSlot(b.city) : b;
+    });
+  }
+  const SLOTS = loadSlots();
+  const ACTIVE = Math.min(SLOT_N - 1, Math.max(0, Number(store.get("po-active", 0)) || 0));
+
   // ---------- state ----------
   const S = {
     city: "del", view: "finder",
     packages: [], tests: new Map(), params: new Map(), lg: 3, live: false,
-    selected: [],              // finder: [{type:"test"|"param", key, name}]
-    onlyPkg: null,             // finder: limit to one package id
+    selected: SLOTS[ACTIVE].selected,  // finder: [{type:"test"|"param", key, name}]
+    onlyPkg: SLOTS[ACTIVE].onlyPkg,    // finder: limit to one package id
     compare: store.get("po-compare", []).map(String),
-    cart: store.get("po-cart", []),   // [{k:"p"|"t", id}]
+    slots: SLOTS, active: ACTIVE, dataCity: null,
+    cart: SLOTS[ACTIVE].cart,  // active patient's cart: [{k:"p"|"t", id}]
     group: store.get("po-group", "all"),
     lookupKey: null, lookupLimit: 60,
     open: new Set(),           // expanded card ids
@@ -568,8 +592,7 @@
   }
   function toggleCart(k, id) {
     if (inCart(k, id)) S.cart = S.cart.filter((c) => !(c.k === k && String(c.id) === String(id)));
-    else { S.cart.push({ k, id: String(id) }); toast(`Added to cart · ${plural(S.cart.length, "item")}`); }
-    store.set("po-cart", S.cart);
+    else { S.cart.push({ k, id: String(id) }); toast(`Added to ${ptName()}'s cart · ${plural(S.cart.length, "item")}`); }
     render();
   }
   // Resolve cart entries to items with their tests and parameters.
@@ -586,7 +609,7 @@
   function renderCart() {
     const items = cartItems();
     $("cartItems").innerHTML = items.length
-      ? `<h2 class="sec">${plural(items.length, "item")} in cart</h2><div class="list">${items.map((it, i) => `
+      ? `<h2 class="sec">${plural(items.length, "item")} in ${esc(ptName())}'s cart</h2><div class="list">${items.map((it, i) => `
         <article class="card cart-item">
           <div class="card-top">
             <div>
@@ -598,7 +621,7 @@
           </div>
           <div class="actions"><button class="btn ghost" data-cart="${it.c.k}:${esc(it.c.id)}">Remove</button></div>
         </article>`).join("")}</div>`
-      : `<div class="empty">Your cart is empty. Search above, or tap “+ Add to cart” on any package or test.</div>`;
+      : `<div class="empty">${esc(ptName())}'s cart is empty. Search above, or tap “+ Add to cart” on any package or test.</div>`;
 
     // Overlaps: tests in more than one item, then parameters repeated across different tests.
     const byTest = new Map();
@@ -674,7 +697,7 @@
         <div class="actions"><button class="btn ${diff <= 0 ? "" : "ghost"}" data-cartplan="${esc(x.p.id)}">Use this package</button><button class="linkbtn" data-jump="${esc(x.p.id)}">View package</button></div>
       </article>`;
     }).join("")}</div>`;
-    $("cartTotal").innerHTML = `<p class="eyebrow">Cart total</p>
+    $("cartTotal").innerHTML = `<p class="eyebrow">${esc(ptName())} · cart total</p>
       <div class="plan-total">${rupee(total)}</div>
       ${mrp > total ? `<span class="save">You save ${rupee(mrp - total)} on MRP ${rupee(mrp)}</span>` : ""}
       <ul class="plan-lines cart-lines">${items.map((it) => `<li><span>${esc(it.name)}</span><b>${rupee(it.price)}</b><button class="del" data-cart="${it.c.k}:${esc(it.c.id)}" title="Remove ${esc(it.name)}" aria-label="Remove ${esc(it.name)}">🗑</button></li>`).join("") || `<li><span>No items yet</span><b>₹0</b></li>`}
@@ -683,6 +706,157 @@
       ${dupTests.length ? `<p class="plan-note">⚠️ ${plural(dupTests.length, "test")} counted more than once (about ${rupee(dupValue)} at individual prices).</p>` : ""}
       ${items.length ? `<div class="actions"><button class="linkbtn" data-cartclear>Empty cart</button></div>` : ""}`;
   }
+
+  // ---------- patients (three chats at once) ----------
+  const phoneKey = (v) => String(v || "").replace(/\D/g, "").slice(-10);
+  const ptName = (i = S.active) => `Patient ${i + 1}`;
+  const cityName = (code) => CITIES.find((c) => c.code === code)?.name || code;
+
+  // What the reply is about: the cart if it has anything, otherwise the Smart Plan best plan.
+  function replyItems() {
+    const pkgItem = (p) => ({ name: p.name, kind: "p", price: p.price, mrp: p.mrp && p.mrp > p.price ? p.mrp : p.price, params: p.params || 0, obj: p });
+    const testItem = (t) => ({ name: t.name, kind: "t", price: t.price, mrp: t.mrp && t.mrp > t.price ? t.mrp : t.price, params: t.params.length, obj: t });
+    const cart = cartItems();
+    if (cart.length) return { src: "cart", items: cart.map((it) => (it.c.k === "p" ? pkgItem(it.obj) : testItem(it.obj))) };
+    if (!S.selected.length) return { src: "", items: [] };
+    let pool = S.packages.filter(genderOk);
+    if (S.onlyPkg) pool = pool.filter((p) => String(p.id) === String(S.onlyPkg));
+    const plans = pool.filter((p) => !isKids(p) || String(p.id) === String(S.onlyPkg)).map(planFor).filter(Boolean).sort((a, b) => a.total - b.total || (a.h ?? 1e9) - (b.h ?? 1e9));
+    const solo = soloPlan(), best = plans[0];
+    const tests = (list) => list.map(soloTest).filter(Boolean).map(testItem);
+    const items = best && (!solo || best.total <= solo.total) ? [pkgItem(best.p), ...tests(best.missing)] : solo ? tests(S.selected) : [];
+    return { src: "plan", items };
+  }
+  function replyText(items) {
+    if (!items.length) return "";
+    const total = items.reduce((a, it) => a + (it.price || 0), 0);
+    const mrp = items.reduce((a, it) => a + (it.mrp || it.price || 0), 0);
+    const lines = items.map((it, i) => {
+      const tat = tatText(it.obj);
+      const meta = [plural(it.params, "parameter"), tat !== "Not listed" ? `Report in ${tat}` : "", it.obj.fasting ? "Fasting needed" : "No fasting"].filter(Boolean).join(" | ");
+      return `${i + 1}. ${it.name}${it.kind === "t" ? " (individual test)" : ""}: ${rupee(it.price)}${it.mrp > it.price ? ` (MRP ${rupee(it.mrp)})` : ""}\n   ${meta}`;
+    });
+    const out = [`Here are the details for you (${cityName(S.city)}):`, "", ...lines];
+    if (items.length > 1) out.push("", `Total: ${rupee(total)}${mrp > total ? ` (you save ${rupee(mrp - total)})` : ""}`);
+    out.push("", "Would you like me to book this for you?");
+    return out.join("\n");
+  }
+  function refreshActiveReply() {
+    const s = S.slots[S.active];
+    if (S.dataCity !== S.city || (!S.packages.length && !S.tests.size)) return;
+    const { src, items } = replyItems();
+    s.reply = replyText(items);
+    s.n = items.length;
+    s.total = items.reduce((a, it) => a + (it.price || 0), 0);
+    s.src = src;
+  }
+  function saveSlots() {
+    const s = S.slots[S.active];
+    s.cart = S.cart; s.selected = S.selected; s.onlyPkg = S.onlyPkg; s.city = S.city;
+    for (const x of S.slots) {
+      const sig = JSON.stringify([x.phone, x.cart, x.selected, x.onlyPkg]);
+      if (sig !== x.sig) { x.sig = sig; x.at = Date.now(); }
+    }
+    store.set("po-slots", S.slots);
+    store.set("po-active", S.active);
+  }
+  function afterRender() {
+    refreshActiveReply();
+    saveSlots();
+    updatePatients();
+  }
+  function buildPatients() {
+    $("patients").innerHTML = S.slots.map((_, i) => `
+      <div class="pt" data-slot="${i}" title="Alt+${i + 1} switches to ${ptName(i)}">
+        <span class="pt-name">${ptName(i)}</span>
+        <input class="pt-phone" data-phone="${i}" type="tel" inputmode="tel" autocomplete="off" spellcheck="false" placeholder="Paste contact number" aria-label="${ptName(i)} contact number">
+        <div class="pt-sum"></div>
+        <div class="pt-act"><button class="btn pt-copy" data-copy="${i}">Copy reply</button><button class="linkbtn" data-slotclear="${i}">Clear</button></div>
+      </div>`).join("");
+    document.querySelectorAll(".pt-phone").forEach((inp) => {
+      const i = +inp.dataset.phone;
+      inp.addEventListener("focus", () => useSlot(i));
+      inp.addEventListener("input", () => {
+        S.slots[i].phone = inp.value.trim();
+        const key = phoneKey(inp.value);
+        const j = key.length === 10 ? S.slots.findIndex((x, k) => k !== i && phoneKey(x.phone) === key) : -1;
+        if (j >= 0) {
+          S.slots[i].phone = ""; inp.value = "";
+          useSlot(j);
+          toast(`This number is already ${ptName(j)}. Switched to it.`);
+          return;
+        }
+        saveSlots();
+        if (S.view === "cart") renderCart();
+      });
+      inp.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        ({ finder: $("q"), cart: $("kq"), lookup: $("tq"), browse: $("bq"), compare: $("cq") })[S.view]?.focus();
+      });
+    });
+  }
+  function updatePatients() {
+    S.slots.forEach((s, i) => {
+      const el = document.querySelector(`.pt[data-slot="${i}"]`);
+      if (!el) return;
+      const on = i === S.active;
+      el.classList.toggle("on", on);
+      el.setAttribute("aria-current", on ? "true" : "false");
+      const inp = el.querySelector(".pt-phone");
+      if (document.activeElement !== inp && inp.value !== s.phone) inp.value = s.phone;
+      el.querySelector(".pt-sum").innerHTML = s.n
+        ? `<b>${rupee(s.total)}</b> · ${s.n} ${s.n === 1 ? "item" : "items"}${s.src === "plan" ? " (Smart Plan)" : ""} · ${esc(cityName(s.city))}`
+        : `${on ? "Now showing" : "Empty"} · ${esc(cityName(s.city))}`;
+      el.querySelector(".pt-copy").disabled = !s.reply;
+    });
+  }
+  function useSlot(i) {
+    if (i === S.active || !S.slots[i]) return;
+    saveSlots();
+    S.active = i;
+    const s = S.slots[i];
+    S.cart = s.cart; S.selected = s.selected; S.onlyPkg = s.onlyPkg;
+    store.set("po-active", i);
+    if (s.city !== S.city) loadCity(s.city); else render();
+  }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch {}
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch {}
+    ta.remove();
+    return ok;
+  }
+  async function copySlot(i, btn) {
+    if (i === S.active) refreshActiveReply();
+    const s = S.slots[i];
+    if (!s.reply) { toast(`Nothing to copy for ${ptName(i)} yet. Add a test or package first.`); return; }
+    if (await copyText(s.reply)) {
+      toast(`${ptName(i)}'s reply copied. Paste it in the chat.`);
+      if (btn) { btn.textContent = "✓ Copied"; setTimeout(() => { btn.textContent = "Copy reply"; }, 1500); }
+    } else toast("Couldn't copy. Please allow clipboard access and try again.");
+  }
+  function clearSlot(i) {
+    saveSlots();
+    const before = JSON.parse(JSON.stringify(S.slots[i]));
+    const apply = (slot) => {
+      S.slots[i] = slot;
+      if (i === S.active) { S.cart = slot.cart; S.selected = slot.selected; S.onlyPkg = slot.onlyPkg; }
+      const inp = document.querySelector(`.pt-phone[data-phone="${i}"]`);
+      if (inp) inp.value = slot.phone;
+      render();
+    };
+    apply(blankSlot(before.city));
+    toast(`${ptName(i)} cleared.`, { label: "Undo", fn: () => apply(before) });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey) return;
+    const n = { Digit1: 0, Digit2: 1, Digit3: 2 }[e.code];
+    if (n != null) { e.preventDefault(); useSlot(n); }
+  });
 
   // ---------- tray & toast ----------
   function renderTray() {
@@ -697,13 +871,24 @@
     document.body.classList.toggle("has-tray", show);
     if (show) $("tray").innerHTML = `<span>${plural(n, "package")} picked</span><button class="linkbtn" data-cmpclear>Clear</button><a class="btn" href="#compare">${n < 2 ? "Pick one more" : "Compare now"}</a>`;
   }
-  function toast(msg) {
+  function toast(msg, action) {
+    document.querySelectorAll(".toast").forEach((x) => x.remove());
     const d = document.createElement("div");
-    d.className = "tray";
+    d.className = "tray toast";
     d.style.bottom = "84px";
-    d.textContent = msg;
+    d.setAttribute("role", "status");
+    const span = document.createElement("span");
+    span.textContent = msg;
+    d.appendChild(span);
+    if (action) {
+      const b = document.createElement("button");
+      b.className = "linkbtn";
+      b.textContent = action.label;
+      b.addEventListener("click", () => { d.remove(); action.fn(); });
+      d.appendChild(b);
+    }
     document.body.appendChild(d);
-    setTimeout(() => d.remove(), 2600);
+    setTimeout(() => d.remove(), action ? 6000 : 2600);
   }
 
   // ---------- routing ----------
@@ -720,13 +905,14 @@
     for (const v of VIEWS) $("view-" + v).hidden = v !== S.view;
     document.querySelectorAll("[data-tab]").forEach((a) => a.setAttribute("aria-selected", a.dataset.tab === S.view));
     $("status").textContent = "";
-    if (!S.packages.length && !S.tests.size) { renderTray(); return; }
+    if (!S.packages.length && !S.tests.size) { renderTray(); afterRender(); return; }
     if (S.view === "finder") renderFinder();
     else if (S.view === "lookup") renderLookup();
     else if (S.view === "browse") renderBrowse();
     else if (S.view === "compare") renderCompare();
     else renderCart();
     renderTray();
+    afterRender();
     // Common-tests shortcuts removed at Delphine's request.
   }
   function renderQuick() {
@@ -744,22 +930,26 @@
       .finally(() => clearTimeout(timer));
   };
   const fmt = (d) => new Date(d).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+  const cityCache = new Map();
   function loadCity(code) {
     const token = ++loadToken;
     S.city = code;
     store.set("po-city", code);
     $("city").value = code;
     $("updated").textContent = "Loading data…";
-    const keep = S.selected.map((s) => ({ ...s }));
     const done = (data, label) => {
       if (token !== loadToken) return;
+      cityCache.set(code, { data, label });
       build(data);
+      S.dataCity = code;
       // Keep finder tests when switching city, where they exist.
-      S.selected = keep.filter((s) => (s.type === "test" ? S.tests.has(s.key) : S.params.has(s.key)));
+      S.selected = S.selected.filter((s) => (s.type === "test" ? S.tests.has(s.key) : S.params.has(s.key)));
       if (S.onlyPkg && !pkgById(S.onlyPkg)) S.onlyPkg = null;
       $("updated").textContent = `${label} · ${plural(S.packages.length, "package")} · ${plural(S.tests.size, "test")}`;
       render();
     };
+    // Already loaded this city for another patient: switch instantly.
+    if (cityCache.has(code)) { const c = cityCache.get(code); done(c.data, c.label); return; }
     // Show the daily snapshot straight away, then swap in live prices if the API answers.
     let shown = false, liveDone = false;
     getJson(`data/packages-${code}.json`, 15000)
@@ -802,7 +992,7 @@
   ], (it) => { const [k, ...rest] = it.key.split(":"); const id = rest.join(":"); if (!inCart(k, id)) toggleCart(k, id); });
   $("tq").addEventListener("input", () => { S.lookupKey = null; S.lookupLimit = 60; renderLookup(); });
   $("bq").addEventListener("input", renderBrowse);
-  ["sort", "gender", "partial"].forEach((id) => $(id).addEventListener("change", renderFinder));
+  ["sort", "gender", "partial"].forEach((id) => $(id).addEventListener("change", render));
   $("bsort").addEventListener("change", renderBrowse);
   $("city").addEventListener("change", () => loadCity($("city").value));
   window.addEventListener("hashchange", () => { readHash(); render(); window.scrollTo({ top: 0 }); });
@@ -811,9 +1001,12 @@
     const t = e.target;
     const on = (sel) => t.closest(sel);
     let el;
-    if ((el = on("[data-rm]"))) { S.selected.splice(+el.dataset.rm, 1); renderFinder(); }
-    else if (on("[data-clear]")) { S.selected = []; renderFinder(); }
-    else if (on("[data-unonly]")) { S.onlyPkg = null; renderFinder(); }
+    if ((el = on("[data-copy]"))) copySlot(+el.dataset.copy, el);
+    else if ((el = on("[data-slotclear]"))) clearSlot(+el.dataset.slotclear);
+    else if ((el = on(".pt")) && !on("input")) useSlot(+el.dataset.slot);
+    else if ((el = on("[data-rm]"))) { S.selected.splice(+el.dataset.rm, 1); render(); }
+    else if (on("[data-clear]")) { S.selected = []; render(); }
+    else if (on("[data-unonly]")) { S.onlyPkg = null; render(); }
     else if ((el = on("[data-quick]"))) {
       const tt = S.tests.get(el.dataset.quick);
       if (S.view === "lookup") { S.lookupKey = tt.key; $("tq").value = ""; renderLookup(); }
@@ -821,17 +1014,17 @@
     }
     else if ((el = on("[data-cmp]"))) toggleCompare(el.dataset.cmp);
     else if ((el = on("[data-cart]"))) { const [k, ...rest] = el.dataset.cart.split(":"); toggleCart(k, rest.join(":")); }
-    else if (on("[data-cartclear]")) { S.cart = []; store.set("po-cart", []); render(); }
+    else if (on("[data-cartclear]")) { S.cart = []; render(); }
     else if ((el = on("[data-cartplan]"))) {
       const p = pkgById(el.dataset.cartplan);
       if (p) {
         const keys = new Set(); cartItems().forEach((it) => it.tests.forEach((t) => keys.add(t.key)));
         const missing = [...keys].filter((k) => coverage(p, { type: "test", key: k }) !== "full");
         S.cart = [{ k: "p", id: String(p.id) }, ...missing.map((k) => ({ k: "t", id: k }))];
-        store.set("po-cart", S.cart); toast(`Cart updated: ${p.name}${missing.length ? ` + ${plural(missing.length, "test")}` : ""}`); render();
+        toast(`Cart updated: ${p.name}${missing.length ? ` + ${plural(missing.length, "test")}` : ""}`); render();
       }
     }
-    else if ((el = on("[data-cartswap]"))) { S.cart = [{ k: "p", id: el.dataset.cartswap }]; store.set("po-cart", S.cart); toast("Cart replaced with one package"); render(); }
+    else if ((el = on("[data-cartswap]"))) { S.cart = [{ k: "p", id: el.dataset.cartswap }]; toast("Cart replaced with one package"); render(); }
     else if (on("[data-cmpclear]")) { S.compare = []; store.set("po-compare", []); render(); }
     else if ((el = on("[data-open]"))) { const id = el.dataset.open; S.open.has(id) ? S.open.delete(id) : S.open.add(id); render(); }
     else if ((el = on("[data-check]"))) { S.onlyPkg = el.dataset.check; S.open.add(el.dataset.check); go("finder"); }
@@ -847,7 +1040,7 @@
 
   // ---------- start ----------
   readHash();
-  const saved = store.get("po-city", "del");
+  buildPatients();
   render();
-  loadCity(CITIES.some((c) => c.code === saved) ? saved : "del");
+  loadCity(S.slots[S.active].city);
 })();

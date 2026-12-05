@@ -9,6 +9,8 @@ Four tabs:
 - **All Packages**: search and sort every package, then "Check tests against this package" or "+ Compare".
 - **Side-by-Side**: pick 2 or 3 packages to see price, MRP, savings, TAT, tests, parameters and price per parameter side by side, and every test in each.
 
+**Patient 1 / 2 / 3** (bar at the top, stays visible while scrolling): one slot per open chat. Paste the patient's contact number into a slot and everything you do (Smart Plan tests, cart, city) belongs to that patient only. Tap a slot, or press Alt+1 / Alt+2 / Alt+3, to switch. **Copy reply** copies a ready-to-paste chat message with names, parameter count, price and report time (from the cart, or the Smart Plan best plan if the cart is empty). **Clear** empties the slot when the chat closes (Undo for a few seconds). Numbers stay only in that browser and are wiped by Clear or after 12 hours without changes; they are never sent anywhere.
+
 Cities: Bangalore (`blr`), Mumbai (`mum`), Hyderabad (`hyd`), Pune (`pnq`), NCR (`del`).
 
 ## How it works
