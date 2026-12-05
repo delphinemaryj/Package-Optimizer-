@@ -453,12 +453,54 @@
       $("plan").innerHTML = `<p class="eyebrow">Best plan for ${many ? plural(sel.length, "test") : esc(sel[0].name)}</p>
         <div class="plan-total">${rupee(solo.total)}</div>
         <ul class="plan-lines">${sel.map((s) => `<li><span>${esc(soloTest(s).name)} (individual)</span><b>${rupee(soloCost(s))}</b></li>`).join("")}<li><span>Report time</span><b>${esc(hLabel(solo.h) || "Not listed")}</b></li></ul>
-        <p class="plan-note">${best ? `Cheaper than any package. The cheapest package option is ${esc(best.p.name)}${best.missing.length ? " with add-ons" : ""} at ${rupee(best.total)}.` : `No package includes ${many ? "these tests" : "this test"}, so book ${many ? "them" : "it"} individually.`}</p>`;
+        <p class="plan-note">${best ? `Cheaper than any package. The cheapest package option is ${esc(best.p.name)}${best.missing.length ? " with add-ons" : ""} at ${rupee(best.total)}.` : `No package includes ${many ? "these tests" : "this test"}, so book ${many ? "them" : "it"} individually.`}</p>${upsell(best, solo)}`;
     } else {
       $("plan").innerHTML = `<p class="eyebrow">Best plan</p><h3>Price not available</h3><p>One of the tests has no individual price, so a full plan can't be worked out.</p>`;
        }
+    $("plan").insertAdjacentHTML("beforeend", pairedHtml());
     const alarm = overlapAlarm();
     if (alarm) $("plan").insertAdjacentHTML("afterbegin", alarm);
+  }
+  // Parameters already measured by the picked tests.
+  function selectedParams() {
+    return new Set(S.selected.flatMap((s) => (s.type === "param" ? [s.key] : (S.tests.get(s.key)?.params || []).map(norm))));
+  }
+  // A test the picked tests don't already measure.
+  function isExtra(t, selKeys, selParams) {
+    if (selKeys.has(t.key)) return false;
+    return !(t.params.length && t.params.every((pr) => selParams.has(norm(pr))));
+  }
+  // Individual tests win, but the cheapest package is close in price: show what it adds.
+  function upsell(best, solo) {
+    if (!best || !solo) return "";
+    const diff = best.total - solo.total;
+    if (diff < 0 || diff > Math.max(300, solo.total * 0.3)) return "";
+    const selKeys = new Set(S.selected.filter((s) => s.type === "test").map((s) => s.key));
+    const extra = best.p.tests.filter((t) => isExtra(t, selKeys, selectedParams()));
+    if (!extra.length) return "";
+    const shown = extra.slice(0, 4).map((t) => esc(t.name)).join(", ");
+    return `<div class="upsell"><p class="up-h">${diff ? `For ${rupee(diff)} more` : "For the same price"}</p>
+      <p><b>${esc(best.p.name)}</b>${best.missing.length ? " with add-ons" : ""} also covers ${shown}${extra.length > 4 ? ` and ${plural(extra.length - 4, "more test")}` : ""}.</p>
+      <button class="btn ghost" data-useplan="${esc(best.p.id)}">Add package to cart</button></div>`;
+  }
+  // Tests most often packaged together with the picked ones, across this city's packages.
+  function pairedTests(limit) {
+    const selKeys = new Set(S.selected.filter((s) => s.type === "test").map((s) => s.key));
+    const selParams = selectedParams();
+    const count = new Map();
+    for (const p of S.packages) {
+      if (isKids(p) || !S.selected.some((s) => coverage(p, s) === "full")) continue;
+      for (const k of p.testKeys) count.set(k, (count.get(k) || 0) + 1);
+    }
+    return [...count].map(([k, n]) => ({ t: S.tests.get(k), n }))
+      .filter((x) => x.t && x.t.price != null && x.n >= 2 && isExtra(x.t, selKeys, selParams))
+      .sort((a, b) => b.n - a.n || a.t.price - b.t.price).slice(0, limit).map((x) => x.t);
+  }
+  function pairedHtml() {
+    const list = S.selected.length ? pairedTests(4) : [];
+    if (!list.length) return "";
+    return `<div class="paired"><p class="up-h">Often added with ${S.selected.length > 1 ? "these" : "this"}</p><ul>${list.map((t) =>
+      `<li><span>${esc(t.name)}</span><b>${rupee(t.price)}</b><button class="linkbtn add" data-addsel="${esc(t.key)}" aria-label="Add ${esc(t.name)}">+ Add</button></li>`).join("")}</ul></div>`;
   }
   // Picked tests that are already inside another picked test (e.g. ESR inside CBP).
   function selectionOverlaps() {
@@ -1031,6 +1073,16 @@
     else if ((el = on("[data-group]"))) { S.group = el.dataset.group; store.set("po-group", S.group); $("bq").value = ""; renderBrowse(); }
     else if ((el = on("[data-look]"))) { S.lookupKey = el.dataset.look; renderLookup(); if (innerWidth < 820) $("tdetail").scrollIntoView({ behavior: "smooth" }); }
     else if (on("[data-lmore]")) { S.lookupLimit += 100; renderLookup(); }
+    else if ((el = on("[data-useplan]"))) {
+      const p = pkgById(el.dataset.useplan), plan = p && planFor(p);
+      if (plan) {
+        const add = [{ k: "p", id: String(p.id) }, ...plan.missing.map(soloTest).filter(Boolean).map((t) => ({ k: "t", id: t.key }))];
+        for (const c of add) if (!inCart(c.k, c.id)) S.cart.push(c);
+        toast(`Added ${p.name}${plan.missing.length ? ` + ${plural(plan.missing.length, "test")}` : ""} to ${ptName()}'s cart`);
+        render();
+      }
+    }
+    else if ((el = on("[data-addsel]"))) { const tt = S.tests.get(el.dataset.addsel); if (tt) addSelection({ type: "test", key: tt.key, name: tt.name }); }
     else if ((el = on("[data-find]"))) { const tt = S.tests.get(el.dataset.find); addSelection({ type: "test", key: tt.key, name: tt.name }); }
     else if ((el = on("[data-jump]"))) {
       const id = el.dataset.jump; S.open.add(id); renderFinder();
