@@ -426,9 +426,48 @@
     $("list").innerHTML = (note ? `<p class="hint">${note}</p>` : "") + rows.map((r) => pkgCard(r.p, { finder: true, best: String(r.p.id) === String(bestId) ? "Best plan" : "" })).join("");
     $("status").textContent = rows.length || singles.length ? "" : sel.length ? "No package includes this. Book it as an individual test." : S.packages.length ? "" : "No packages found for this city.";
   }
+  // A package the agent picked ("Only:" chip) plus any tests added on top.
+  function chosenPlan() {
+    const p = S.onlyPkg && pkgById(S.onlyPkg);
+    if (!p) return null;
+    const lines = S.selected.map((s, i) => {
+      const cov = coverage(p, s), t = soloTest(s);
+      return { s, i, cov, t, cost: cov === "full" ? 0 : t?.price ?? null };
+    });
+    const extra = lines.filter((l) => l.cov !== "full");
+    const total = (p.price ?? 0) + extra.reduce((a, l) => a + (l.cost ?? 0), 0);
+    const hs = [tatH(p), ...extra.map((l) => tatH(l.t))].filter((h) => h != null);
+    // Other packages that cover everything in this package plus the added tests.
+    const need = [...p.tests.map((t) => ({ type: "test", key: t.key })), ...S.selected];
+    const others = S.packages.filter((q) => q !== p && !isKids(q) && q.price != null && need.every((x) => coverage(q, x) === "full"))
+      .sort((a, b) => a.price - b.price).slice(0, 2);
+    return { p, lines, extra, total, h: hs.length ? Math.max(...hs) : null, others, priced: extra.every((l) => l.cost != null) };
+  }
+  function renderChosenPlan() {
+    const c = chosenPlan();
+    const { p } = c;
+    const inPkg = c.lines.filter((l) => l.cov === "full");
+    const rows = [`<li><span>${esc(p.name)} (package)</span><b>${rupee(p.price)}</b></li>`,
+      ...c.lines.map((l) => l.cov === "full"
+        ? `<li class="incl"><span>${esc(l.s.name)} <em>already included</em></span><b><s>${rupee(l.t?.price)}</s> ₹0</b></li>`
+        : `<li><span>+ ${esc(l.t?.name || l.s.name)} (individual)${l.cov === "part" ? " <em class=\"part\">partly in package</em>" : ""}</span><b>${l.cost == null ? "No price" : rupee(l.cost)}</b></li>`)];
+    const alarm = inPkg.length ? `<div class="alarm" role="alert"><p class="alarm-h">⚠️ Overlapping tests</p>${inPkg.map((l) => `<p><b>${esc(l.s.name)}</b> is already included in <b>${esc(p.name)}</b>. No need to add it separately. <button class="linkbtn" data-rm="${l.i}">Remove</button></p>`).join("")}</div>` : "";
+    const other = c.others.map((q) => {
+      const d = q.price - c.total;
+      return `<li><span><b>${esc(q.name)}</b> covers all of this</span><b>${rupee(q.price)}</b><span class="sugg-diff ${d < 0 ? "good" : ""}">${d < 0 ? `Save ${rupee(-d)}` : d === 0 ? "Same price" : `${rupee(d)} more`}</span><button class="linkbtn add" data-check="${esc(q.id)}">Use instead</button></li>`;
+    }).join("");
+    $("plan").innerHTML = `${alarm}<p class="eyebrow">Plan for ${esc(p.name)}${c.extra.length ? ` + ${plural(c.extra.length, "test")}` : ""}</p>
+      <div class="plan-total">${rupee(c.total)}</div>
+      <ul class="plan-lines">${rows.join("")}<li><span>Report time</span><b>${esc(hLabel(c.h) || "Not listed")}</b></li></ul>
+      ${c.priced ? "" : `<p class="plan-note">One of the tests has no individual price, so it isn't in the total.</p>`}
+      ${S.selected.length ? "" : `<p class="plan-note">Add the customer's other tests to see the combined price.</p>`}
+      ${other ? `<div class="paired other-pk"><p class="up-h">Other packages with everything</p><ul>${other}</ul></div>` : ""}`;
+    $("plan").insertAdjacentHTML("beforeend", pairedHtml());
+  }
   function renderPlan(pool) {
     const sel = S.selected;
     S._bestId = null;
+    if (S.onlyPkg && pkgById(S.onlyPkg)) { renderChosenPlan(); return; }
     if (!sel.length) {
       $("plan").innerHTML = `<p class="eyebrow">Best plan</p><h3>Add a test to start</h3><p>You'll see every package that contains it, plus the cheapest way to cover all the tests you add: one package, a package plus add-on tests, or the tests on their own.</p>`;
       return;
@@ -488,6 +527,9 @@
   function pairedTests(limit) {
     const selKeys = new Set(S.selected.filter((s) => s.type === "test").map((s) => s.key));
     const selParams = selectedParams();
+    // Leave out what the chosen package already has.
+    const chosen = S.onlyPkg && pkgById(S.onlyPkg);
+    if (chosen) { chosen.testKeys.forEach((k) => selKeys.add(k)); chosen.paramSet.forEach((n) => selParams.add(n)); }
     const count = new Map();
     for (const p of S.packages) {
       if (isKids(p) || !S.selected.some((s) => coverage(p, s) === "full")) continue;
@@ -761,6 +803,8 @@
     const testItem = (t) => ({ name: t.name, kind: "t", price: t.price, mrp: t.mrp && t.mrp > t.price ? t.mrp : t.price, params: t.params.length, obj: t });
     const cart = cartItems();
     if (cart.length) return { src: "cart", items: cart.map((it) => (it.c.k === "p" ? pkgItem(it.obj) : testItem(it.obj))) };
+    const chosen = chosenPlan();
+    if (chosen) return { src: "plan", items: [pkgItem(chosen.p), ...chosen.extra.map((l) => l.t).filter((t) => t && t.price != null).map(testItem)] };
     if (!S.selected.length) return { src: "", items: [] };
     let pool = S.packages.filter(genderOk);
     if (S.onlyPkg) pool = pool.filter((p) => String(p.id) === String(S.onlyPkg));
