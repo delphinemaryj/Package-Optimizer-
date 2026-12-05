@@ -493,3 +493,17 @@ html[data-theme="orange"] .tag.tests { background: #e3f6ef; color: #0e8f6a; }
   .patients { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 84%; overflow-x: auto; scroll-snap-type: x mandatory; }
   .pt { scroll-snap-align: start; }
 }
+
+/* Smart Plan add-on ideas */
+.upsell, .paired { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.up-h { font-size: 12px !important; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #c25400 !important; margin: 0 0 6px !important; }
+.upsell p { font-size: 14px; }
+.paired ul { list-style: none; margin: 0; padding: 0; }
+.paired li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 6px 0; font-size: 14px; }
+.paired li + li { border-top: 1px solid #f7eee5; }
+.paired .add { color: #0e8f6a; font-weight: 700; text-decoration: none; font-size: 14px; }
+.paired .add:hover { text-decoration: underline; }
+
+/* Copy details button on package and test cards */
+.btn.copy { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1.5px #d9cbbd; }
+.btn.copy:hover { background: #fff5ec; }
