@@ -902,14 +902,16 @@
   });
 
   // ---------- copy one package / test in the agents' format ----------
-  // Placeholders: {name} {params} {tests} {tat} {price} {mrp} {save} {fasting} {city} {testlist}
+  // Placeholders: {name} {params} {tests} {tat} {price} {amount} {mrp} {save} {fasting} {city} {testlist}
   // Lines whose placeholders are all empty are dropped.
+  // Delphine's agent format (Dec 2026).
   const COPY_FORMAT = [
-    "*{name}*",
-    "Parameters: {params}",
-    "Report time: {tat}",
-    "Fasting: {fasting}",
-    "Total price: {price} (MRP {mrp})",
+    "{name}",
+    "Tests included",
+    "{testlist}",
+    "",
+    "Reports Within {tat}",
+    "₹ {amount}",
   ].join("\n");
   function detailsText(obj, isPkg) {
     const price = obj.price, mrp = obj.mrp && obj.mrp > price ? obj.mrp : null;
@@ -920,11 +922,12 @@
       tests: String(isPkg ? obj.tests.length : 1),
       tat: tat === "Not listed" ? "" : tat,
       price: rupee(price),
+      amount: price == null ? "" : Math.round(price).toLocaleString("en-IN"),
       mrp: mrp ? rupee(mrp) : "",
       save: mrp ? rupee(mrp - price) : "",
       fasting: obj.fasting ? "Required" : "Not required",
       city: cityName(S.city),
-      testlist: (isPkg ? obj.tests : [obj]).map((t) => "- " + t.name).join("\n"),
+      testlist: (isPkg ? obj.tests : [obj]).map((t) => "• " + t.name).join("\n"),
     };
     const PH = /\{(\w+)\}/g;
     return COPY_FORMAT.split("\n").map((line) => {
