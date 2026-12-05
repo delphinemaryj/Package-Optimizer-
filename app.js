@@ -351,6 +351,7 @@
         ${o.check ? `<button class="btn" data-check="${esc(p.id)}">Check tests against this package</button>` : ""}
         <button class="btn ghost ${inCmp ? "on" : ""}" data-cmp="${esc(p.id)}">${inCmp ? "✓ In compare" : "+ Compare"}</button>
         ${cartBtn("p", p.id)}
+        <button class="btn copy" data-copypkg="p:${esc(p.id)}">Copy details</button>
       </div>
       <button class="more" data-open="${esc(p.id)}" aria-expanded="${open}">${open ? "Hide tests and parameters" : `See all ${plural(p.tests.length, "test")} and ${plural(p.params || 0, "parameter")}`}</button>
       ${open ? `<div class="detail">${testsDetail(p, hitKeys, hitParams)}</div>` : ""}
@@ -368,7 +369,7 @@
         <div class="price"><span class="now">${rupee(t.price)}</span>${off ? `<span class="mrp">${rupee(t.mrp)}</span><span class="off">${off}% off</span>` : ""}</div>
       </div>
       ${t.params.length ? `<ul class="params" style="margin-top:10px">${t.params.map((pr) => `<li>${esc(pr)}</li>`).join("")}</ul>` : ""}
-      <div class="actions">${cartBtn("t", t.key)}</div>
+      <div class="actions">${cartBtn("t", t.key)}<button class="btn copy" data-copypkg="t:${esc(t.key)}">Copy details</button></div>
     </article>`;
   }
 
@@ -900,6 +901,50 @@
     if (n != null) { e.preventDefault(); useSlot(n); }
   });
 
+  // ---------- copy one package / test in the agents' format ----------
+  // Placeholders: {name} {params} {tests} {tat} {price} {mrp} {save} {fasting} {city} {testlist}
+  // Lines whose placeholders are all empty are dropped.
+  const COPY_FORMAT = [
+    "*{name}*",
+    "Parameters: {params}",
+    "Report time: {tat}",
+    "Fasting: {fasting}",
+    "Total price: {price} (MRP {mrp})",
+  ].join("\n");
+  function detailsText(obj, isPkg) {
+    const price = obj.price, mrp = obj.mrp && obj.mrp > price ? obj.mrp : null;
+    const tat = tatText(obj);
+    const v = {
+      name: obj.name,
+      params: String(isPkg ? obj.params || 0 : obj.params.length),
+      tests: String(isPkg ? obj.tests.length : 1),
+      tat: tat === "Not listed" ? "" : tat,
+      price: rupee(price),
+      mrp: mrp ? rupee(mrp) : "",
+      save: mrp ? rupee(mrp - price) : "",
+      fasting: obj.fasting ? "Required" : "Not required",
+      city: cityName(S.city),
+      testlist: (isPkg ? obj.tests : [obj]).map((t) => "- " + t.name).join("\n"),
+    };
+    const PH = /\{(\w+)\}/g;
+    return COPY_FORMAT.split("\n").map((line) => {
+      // Drop a bracketed bit whose value is empty, e.g. " (MRP {mrp})" when there's no MRP.
+      line = line.replace(/\s*\([^()]*\)/g, (m) => ([...m.matchAll(PH)].some((x) => !v[x[1]]) ? "" : m));
+      // Drop the whole line if a value it needs is still empty.
+      if ([...line.matchAll(PH)].some((x) => !v[x[1]])) return null;
+      return line.replace(PH, (_, k) => v[k]);
+    }).filter((x) => x != null).join("\n");
+  }
+  async function copyDetails(ref, btn) {
+    const [k, ...rest] = ref.split(":"); const id = rest.join(":");
+    const obj = k === "p" ? pkgById(id) : S.tests.get(id);
+    if (!obj) return;
+    if (await copyText(detailsText(obj, k === "p"))) {
+      toast(`Copied ${obj.name}. Paste it in the chat.`);
+      if (btn) { btn.textContent = "✓ Copied"; setTimeout(() => { btn.textContent = "Copy details"; }, 1500); }
+    } else toast("Couldn't copy. Please allow clipboard access and try again.");
+  }
+
   // ---------- tray & toast ----------
   function renderTray() {
     const cn = cartItems().length;
@@ -1043,7 +1088,8 @@
     const t = e.target;
     const on = (sel) => t.closest(sel);
     let el;
-    if ((el = on("[data-copy]"))) copySlot(+el.dataset.copy, el);
+    if ((el = on("[data-copypkg]"))) copyDetails(el.dataset.copypkg, el);
+    else if ((el = on("[data-copy]"))) copySlot(+el.dataset.copy, el);
     else if ((el = on("[data-slotclear]"))) clearSlot(+el.dataset.slotclear);
     else if ((el = on(".pt")) && !on("input")) useSlot(+el.dataset.slot);
     else if ((el = on("[data-rm]"))) { S.selected.splice(+el.dataset.rm, 1); render(); }

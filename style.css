@@ -503,3 +503,7 @@ html[data-theme="orange"] .tag.tests { background: #e3f6ef; color: #0e8f6a; }
 .paired li + li { border-top: 1px solid #f7eee5; }
 .paired .add { color: #0e8f6a; font-weight: 700; text-decoration: none; font-size: 14px; }
 .paired .add:hover { text-decoration: underline; }
+
+/* Copy details button on package and test cards */
+.btn.copy { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1.5px #d9cbbd; }
+.btn.copy:hover { background: #fff5ec; }
