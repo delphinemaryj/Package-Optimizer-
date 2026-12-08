@@ -16,7 +16,13 @@ jobs:
         with: { node-version: 20 }
       - name: Fetch packages from Orange Health API
         run: node scripts/fetch-data.mjs
-      - run: mkdir _site && cp -r index.html app.js style.css data _site/
+      - name: Refresh IS Compass tracker from the audit sheet (skipped until the sheet links are set)
+        run: node scripts/fetch-compass.mjs
+        env:
+          COMPASS_AGENTS_CSV: ${{ vars.COMPASS_AGENTS_CSV }}
+          COMPASS_AUDITS_CSV: ${{ vars.COMPASS_AUDITS_CSV }}
+          COMPASS_SESSIONS_CSV: ${{ vars.COMPASS_SESSIONS_CSV }}
+      - run: mkdir _site && cp -r index.html app.js style.css data compass _site/
       - name: Bust browser cache for app files
         run: sed -i "s|app.js\"|app.js?v=${GITHUB_SHA::7}\"|; s|style.css\"|style.css?v=${GITHUB_SHA::7}\"|; s|__VERSION__|${GITHUB_SHA::7}|" _site/index.html && echo "${GITHUB_SHA::7}" > _site/version.txt
       - uses: actions/configure-pages@v5

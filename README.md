@@ -29,3 +29,13 @@ Settings → Pages → Source: **GitHub Actions**.
 
     node scripts/fetch-data.mjs     # Node 18+, writes data/
     python3 -m http.server 8000     # open http://localhost:8000
+
+## IS Compass (training hub)
+
+Live at https://delphinemaryj.github.io/Package-Optimizer-/compass/ and linked from the Package Optimizer tabs.
+
+- **Trainer view:** Team Dashboard (audit % by month, who needs attention), NHT Planner (22-day plan with real dates and today's session), OJT & Certification (certification calculator and concurrency rules), Chat → Call Screening (mock call scorecard), Audit Tracker (scores, retrainings, refreshers), SOPs, Documents.
+- **Agent view:** pick your name to see My Scorecard (overall and monthly audit %, retrainings this week and month, refreshers attended), My Training Path, Move to IS Call (eligibility from your own scores), SOPs, Documents.
+- Training content (NHT days, OJT, certification, quality targets) is from the Inside Sales NHT Training Programme, in `compass/content.js`. SOP steps there are sample text until the SOP sheets are added.
+- Document links: `compass/data/links.json`.
+- Tracker data: `compass/data/tracker.json` (sample until the sheet is connected). To feed it from the audit tracker Google Sheet, publish its Agents, Audits and Sessions tabs as CSV and add the links as repository variables `COMPASS_AGENTS_CSV`, `COMPASS_AUDITS_CSV` and `COMPASS_SESSIONS_CSV` (Settings → Secrets and variables → Actions → Variables). The daily workflow then refreshes it. Column names are listed at the top of `scripts/fetch-compass.mjs`.
