@@ -1,0 +1,98 @@
+[
+ {
+  "group": "Live tools",
+  "label": "OHL website",
+  "note": "Customer-facing site and package pages",
+  "url": "https://www.orangehealth.in/"
+ },
+ {
+  "group": "Live tools",
+  "label": "OMS",
+  "note": "Order management: bookings, slots, payments",
+  "url": ""
+ },
+ {
+  "group": "Live tools",
+  "label": "FreshChat",
+  "note": "Chat console for IS Chat",
+  "url": ""
+ },
+ {
+  "group": "Live tools",
+  "label": "Ozonetel",
+  "note": "Calling / telephony for IS Call",
+  "url": ""
+ },
+ {
+  "group": "Live tools",
+  "label": "FreshDesk",
+  "note": "Tickets and customer emails",
+  "url": ""
+ },
+ {
+  "group": "Live tools",
+  "label": "LSQ",
+  "note": "Leads and follow-ups",
+  "url": ""
+ },
+ {
+  "group": "Live tools",
+  "label": "HeatMap",
+  "note": "Covered in Day 2 tools training",
+  "url": ""
+ },
+ {
+  "group": "Live tools",
+  "label": "CRM tracker",
+  "note": "Leads, follow-ups and audit scores",
+  "url": ""
+ },
+ {
+  "group": "Sheets and SOPs",
+  "label": "SOP: IS Chat",
+  "note": "Master SOP sheet for chat",
+  "url": ""
+ },
+ {
+  "group": "Sheets and SOPs",
+  "label": "SOP: IS Calling",
+  "note": "Master SOP sheet for calling",
+  "url": ""
+ },
+ {
+  "group": "Sheets and SOPs",
+  "label": "Package and price list",
+  "note": "Feeds the package optimizer",
+  "url": ""
+ },
+ {
+  "group": "Sheets and SOPs",
+  "label": "NHT planner sheet",
+  "note": "Batch plans and attendance",
+  "url": ""
+ },
+ {
+  "group": "Sheets and SOPs",
+  "label": "OJT tracker",
+  "note": "Nesting scores and sign-offs",
+  "url": ""
+ },
+ {
+  "group": "Sheets and SOPs",
+  "label": "Chat to Call application form",
+  "note": "Screening requests",
+  "url": ""
+ },
+ {
+  "group": "Training decks",
+  "label": "Inside Sales Guide Book",
+  "note": "Every test and package for quick reference",
+  "url": ""
+ },
+ {
+  "group": "Training decks",
+  "label": "Training decks folder",
+  "note": "All decks in one folder",
+  "url": ""
+ }
+]

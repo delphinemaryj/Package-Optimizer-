@@ -1,0 +1,425 @@
+{
+ "updated": "2026-12-08",
+ "sample": true,
+ "agents": [
+  {
+   "id": "a1",
+   "name": "Aarav Mehta",
+   "team": "IS Chat",
+   "stage": "Live",
+   "doj": "2025-11-03"
+  },
+  {
+   "id": "a2",
+   "name": "Priya Nair",
+   "team": "IS Chat",
+   "stage": "Live",
+   "doj": "2025-08-18"
+  },
+  {
+   "id": "a3",
+   "name": "Rohan Das",
+   "team": "IS Call",
+   "stage": "Live",
+   "doj": "2025-04-07"
+  },
+  {
+   "id": "a4",
+   "name": "Sneha Iyer",
+   "team": "IS Chat",
+   "stage": "OJT",
+   "doj": "2026-11-02"
+  },
+  {
+   "id": "a5",
+   "name": "Kabir Khan",
+   "team": "IS Call",
+   "stage": "Live",
+   "doj": "2025-06-09"
+  },
+  {
+   "id": "a6",
+   "name": "Meera Pillai",
+   "team": "IS Chat",
+   "stage": "NHT",
+   "doj": "2026-12-01"
+  },
+  {
+   "id": "a7",
+   "name": "Farhan Ali",
+   "team": "IS Call",
+   "stage": "Live",
+   "doj": "2026-01-12"
+  },
+  {
+   "id": "a8",
+   "name": "Divya Rao",
+   "team": "IS Chat",
+   "stage": "Live",
+   "doj": "2026-03-02"
+  }
+ ],
+ "audits": [
+  {
+   "agent": "a1",
+   "month": "2026-07",
+   "score": 86,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a1",
+   "month": "2026-08",
+   "score": 88,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a1",
+   "month": "2026-09",
+   "score": 84,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a1",
+   "month": "2026-10",
+   "score": 90,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a1",
+   "month": "2026-11",
+   "score": 91,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a1",
+   "month": "2026-12",
+   "score": 89,
+   "audits": 4,
+   "fatal": 0
+  },
+  {
+   "agent": "a2",
+   "month": "2026-07",
+   "score": 92,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a2",
+   "month": "2026-08",
+   "score": 94,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a2",
+   "month": "2026-09",
+   "score": 93,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a2",
+   "month": "2026-10",
+   "score": 95,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a2",
+   "month": "2026-11",
+   "score": 94,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a2",
+   "month": "2026-12",
+   "score": 96,
+   "audits": 4,
+   "fatal": 0
+  },
+  {
+   "agent": "a3",
+   "month": "2026-07",
+   "score": 81,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a3",
+   "month": "2026-08",
+   "score": 78,
+   "audits": 12,
+   "fatal": 1
+  },
+  {
+   "agent": "a3",
+   "month": "2026-09",
+   "score": 83,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a3",
+   "month": "2026-10",
+   "score": 85,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a3",
+   "month": "2026-11",
+   "score": 82,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a3",
+   "month": "2026-12",
+   "score": 87,
+   "audits": 4,
+   "fatal": 0
+  },
+  {
+   "agent": "a5",
+   "month": "2026-07",
+   "score": 88,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a5",
+   "month": "2026-08",
+   "score": 86,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a5",
+   "month": "2026-09",
+   "score": 90,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a5",
+   "month": "2026-10",
+   "score": 87,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a5",
+   "month": "2026-11",
+   "score": 89,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a5",
+   "month": "2026-12",
+   "score": 91,
+   "audits": 4,
+   "fatal": 0
+  },
+  {
+   "agent": "a7",
+   "month": "2026-07",
+   "score": 72,
+   "audits": 12,
+   "fatal": 1
+  },
+  {
+   "agent": "a7",
+   "month": "2026-08",
+   "score": 76,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a7",
+   "month": "2026-09",
+   "score": 79,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a7",
+   "month": "2026-10",
+   "score": 77,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a7",
+   "month": "2026-11",
+   "score": 82,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a7",
+   "month": "2026-12",
+   "score": 84,
+   "audits": 4,
+   "fatal": 0
+  },
+  {
+   "agent": "a8",
+   "month": "2026-07",
+   "score": 80,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a8",
+   "month": "2026-08",
+   "score": 83,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a8",
+   "month": "2026-09",
+   "score": 79,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a8",
+   "month": "2026-10",
+   "score": 85,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a8",
+   "month": "2026-11",
+   "score": 88,
+   "audits": 12,
+   "fatal": 0
+  },
+  {
+   "agent": "a8",
+   "month": "2026-12",
+   "score": 86,
+   "audits": 4,
+   "fatal": 0
+  },
+  {
+   "agent": "a4",
+   "month": "2026-11",
+   "score": 74,
+   "audits": 12,
+   "fatal": 1
+  },
+  {
+   "agent": "a4",
+   "month": "2026-12",
+   "score": 81,
+   "audits": 4,
+   "fatal": 0
+  }
+ ],
+ "sessions": [
+  {
+   "id": "s1",
+   "type": "Retraining",
+   "topic": "Objection handling: price",
+   "date": "2026-11-06",
+   "agents": [
+    "a7",
+    "a3"
+   ]
+  },
+  {
+   "id": "s2",
+   "type": "Refresher",
+   "topic": "New package launch: Women's Wellness",
+   "date": "2026-11-12",
+   "agents": [
+    "a1",
+    "a2",
+    "a3",
+    "a5",
+    "a7",
+    "a8"
+   ]
+  },
+  {
+   "id": "s3",
+   "type": "Retraining",
+   "topic": "Mandatory disclosures on call",
+   "date": "2026-11-20",
+   "agents": [
+    "a7"
+   ]
+  },
+  {
+   "id": "s4",
+   "type": "Refresher",
+   "topic": "Chat macros and tone",
+   "date": "2026-11-26",
+   "agents": [
+    "a1",
+    "a2",
+    "a4",
+    "a8"
+   ]
+  },
+  {
+   "id": "s5",
+   "type": "Retraining",
+   "topic": "Slot booking and OMS entry",
+   "date": "2026-12-02",
+   "agents": [
+    "a4",
+    "a8"
+   ]
+  },
+  {
+   "id": "s6",
+   "type": "Refresher",
+   "topic": "Fasting and sample collection FAQs",
+   "date": "2026-12-04",
+   "agents": [
+    "a1",
+    "a2",
+    "a3",
+    "a5",
+    "a7",
+    "a8",
+    "a4"
+   ]
+  },
+  {
+   "id": "s7",
+   "type": "Retraining",
+   "topic": "Probing for symptoms on call",
+   "date": "2026-12-07",
+   "agents": [
+    "a7",
+    "a3"
+   ]
+  },
+  {
+   "id": "s8",
+   "type": "Refresher",
+   "topic": "Package optimizer walkthrough",
+   "date": "2026-12-08",
+   "agents": [
+    "a1",
+    "a2",
+    "a5",
+    "a8",
+    "a4"
+   ]
+  }
+ ]
+}
