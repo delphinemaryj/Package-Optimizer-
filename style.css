@@ -507,3 +507,7 @@ html[data-theme="orange"] .tag.tests { background: #e3f6ef; color: #0e8f6a; }
 /* Copy details button on package and test cards */
 .btn.copy { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1.5px #d9cbbd; }
 .btn.copy:hover { background: #fff5ec; }
+.pkg-opts .pkg-opt { padding: 8px 0; border-top: 1px dashed var(--line); }
+.pkg-opts .pkg-opt:first-of-type { border-top: 0; }
+.pkg-opts .pkg-opt p { margin: 0 0 6px; font-size: 14px; }
+.pkg-opts .muted { color: var(--muted); font-size: 13px; }

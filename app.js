@@ -454,7 +454,7 @@
       $("plan").innerHTML = `<p class="eyebrow">Best plan for ${many ? plural(sel.length, "test") : esc(sel[0].name)}</p>
         <div class="plan-total">${rupee(solo.total)}</div>
         <ul class="plan-lines">${sel.map((s) => `<li><span>${esc(soloTest(s).name)} (individual)</span><b>${rupee(soloCost(s))}</b></li>`).join("")}<li><span>Report time</span><b>${esc(hLabel(solo.h) || "Not listed")}</b></li></ul>
-        <p class="plan-note">${best ? `Cheaper than any package. The cheapest package option is ${esc(best.p.name)}${best.missing.length ? " with add-ons" : ""} at ${rupee(best.total)}.` : `No package includes ${many ? "these tests" : "this test"}, so book ${many ? "them" : "it"} individually.`}</p>${upsell(best, solo)}`;
+        <p class="plan-note">${best ? `Booking the tests individually is cheapest. Package options are below.` : `No package includes ${many ? "these tests" : "this test"}, so book ${many ? "them" : "it"} individually.`}</p>${pkgOptions(plans, solo) || upsell(best, solo)}`;
     } else {
       $("plan").innerHTML = `<p class="eyebrow">Best plan</p><h3>Price not available</h3><p>One of the tests has no individual price, so a full plan can't be worked out.</p>`;
        }
@@ -470,6 +470,22 @@
   function isExtra(t, selKeys, selParams) {
     if (selKeys.has(t.key)) return false;
     return !(t.params.length && t.params.every((pr) => selParams.has(norm(pr))));
+  }
+  // When individual tests are cheapest, still suggest packages: ones that cover every picked test first,
+  // otherwise the cheapest package plus add-on tests.
+  function pkgOptions(plans, solo) {
+    if (!plans.length) return "";
+    const full = plans.filter((x) => !x.missing.length);
+    // The cheapest package option (even with add-ons) first, then packages that cover everything.
+    const opts = [...new Set([plans[0], ...full, ...plans])].slice(0, 3);
+    const selKeys = new Set(S.selected.filter((s) => s.type === "test").map((s) => s.key));
+    const selParams = selectedParams();
+    return `<div class="upsell pkg-opts"><p class="up-h">Package options</p>${opts.map((x) => {
+      const extra = x.p.tests.filter((t) => isExtra(t, selKeys, selParams)).length;
+      const diff = x.total - solo.total;
+      return `<div class="pkg-opt"><p><b>${esc(x.p.name)}</b>${x.missing.length ? ` + ${plural(x.missing.length, "add-on test")}` : ""} · <b>${rupee(x.total)}</b> <span class="muted">(${diff > 0 ? `${rupee(diff)} more` : diff < 0 ? `saves ${rupee(-diff)}` : "same price"}${extra ? `, ${plural(extra, "extra test")} included` : ""}, report ${esc(hLabel(x.h) || "time not listed")})</span></p>
+        <div class="actions"><button class="btn ghost" data-useplan="${esc(x.p.id)}">Add package to cart</button><button class="linkbtn" data-jump="${esc(x.p.id)}">View package</button></div></div>`;
+    }).join("")}</div>`;
   }
   // Individual tests win, but the cheapest package is close in price: show what it adds.
   function upsell(best, solo) {
